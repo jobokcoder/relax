@@ -31,31 +31,31 @@ final class TimerEngine: ObservableObject {
     static let maxSeconds = 30 * 60
     static let minMinutes = Double(minSeconds) / 60
     static let maxMinutes = Double(maxSeconds) / 60
-    /// 눈금 간격(pt). 1분에 하나.
-    static let spacing = 13.0
+    /// 눈금 간격(pt). 1분에 하나. 캔버스는 13, 30분 범위를 길게 늘어뜨리려고 2배로(사용자 요청).
+    static let spacing = 26.0
     static let secondsKey = "timerSeconds"
-    /// 놓을 때 손가락 속도가 이보다 빠르면(분/프레임, 1분=13pt) 관성으로 굴러가 분 단위로 스냅한다.
-    /// 0.1 ≈ 초당 80pt
-    static let flingThreshold = 0.1
+    /// 놓을 때 손가락 속도가 이보다 빠르면(분/프레임, 1분=26pt) 관성으로 굴러가 분 단위로 스냅한다.
+    /// 0.05 ≈ 초당 80pt
+    static let flingThreshold = 0.05
 
     // 끌기 감도 (손가락 속도 pt/초 → 배율)
-    /// 이보다 천천히 끌면 정밀 모드(1pt ≈ 1.4초)
+    /// 이보다 천천히 끌면 정밀 모드(1pt ≈ 1.2초)
     static let fineSpeed = 60.0
-    static let fineGain = 0.3
-    /// 이 속도에서 배율 1(1pt ≈ 4.6초)
+    static let fineGain = 0.5
+    /// 이 속도에서 배율 1(1pt ≈ 2.3초)
     static let normalSpeed = 250.0
     /// 빠르게 끌 때 최대 배율
     static let maxDragGain = 2.5
 
     // 관성(미끄러짐) 조절값 — 관성은 끌기 배율과 상관없이 손가락의 실제 속도로만 계산한다.
     /// 놓을 때 손가락 속도에 곱하는 배율
-    static let flingScale = 0.55
+    static let flingScale = 0.75
     /// 매 프레임 남는 속도 비율(캔버스 0.955). 클수록 오래 미끄러진다.
     static let flingFriction = 0.975
     /// 이보다 느려지면 가장 가까운 분으로 스냅
-    static let flingStopSpeed = 0.03
+    static let flingStopSpeed = 0.02
     /// 관성 최고 속도(분/프레임). 연달아 던져도 이 이상은 안 빨라진다.
-    static let flingMaxSpeed = 1.4
+    static let flingMaxSpeed = 1.0
     /// 이 시간 안에 같은 방향으로 다시 던지면 남은 속도를 더한다(초)
     static let flingCarryWindow = 0.6
     /// 트랙패드로 튕겼을 때 OS 가 이어 보내는 관성 스크롤에 곱하는 배율
@@ -219,7 +219,7 @@ final class TimerEngine: ObservableObject {
         ruler.isFine = false
     }
 
-    /// 끌기 배율: 천천히 끌면 0.3(정밀), 보통 1, 빠르면 최대 2.5
+    /// 끌기 배율: 천천히 끌면 0.5(정밀), 보통 1, 빠르면 최대 2.5
     static func dragGain(speed: Double) -> Double {
         if speed <= fineSpeed { return fineGain }
         if speed <= normalSpeed {
@@ -308,7 +308,7 @@ final class TimerEngine: ObservableObject {
         } else {
             // 손가락으로 미는 중: 천천히 밀면 정밀, 빠르면 보통
             let size = abs(d)
-            let gain = size <= 2 ? 0.5 : size <= 8 ? 0.5 + 0.5 * (size - 2) / 6 : 1 + min(0.8, (size - 8) / 40)
+            let gain = size <= 2 ? 0.8 : size <= 8 ? 0.8 + 0.2 * (size - 2) / 6 : 1 + min(0.8, (size - 8) / 40)
             ruler.isFine = size <= 3
             delta = d * gain * streakBoost
         }
