@@ -104,6 +104,10 @@ final class ShelfStore: ObservableObject {
         saveFiles()
     }
 
+    func open(_ file: ShelfFile) {
+        NSWorkspace.shared.open(url(of: file))
+    }
+
     func revealInFinder(_ file: ShelfFile) {
         NSWorkspace.shared.activateFileViewerSelecting([url(of: file)])
     }

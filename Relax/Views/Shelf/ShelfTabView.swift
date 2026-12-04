@@ -120,15 +120,21 @@ private struct FileRow: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
+        // 두 번 누르면 기본 앱으로 연다.
+        .onTapGesture(count: 2) { store.open(file) }
         .onDrag {
             ShelfStore.isDraggingOut = true
-            return NSItemProvider(contentsOf: store.url(of: file)) ?? NSItemProvider()
+            let provider = NSItemProvider(contentsOf: store.url(of: file)) ?? NSItemProvider()
+            // 이름을 주지 않으면 받는 쪽이 임의 이름으로 저장한다.
+            provider.suggestedName = file.name.precomposedStringWithCanonicalMapping
+            return provider
         }
         .contextMenu {
+            Button("열기") { store.open(file) }
             Button("Finder에서 보기") { store.revealInFinder(file) }
             Button("보관함에서 빼기", role: .destructive) { store.remove(file) }
         }
-        .help("밖으로 끌어 꺼내요")
+        .help("두 번 누르면 열고, 밖으로 끌면 꺼내요")
         .accessibilityLabel("파일 \(file.name)")
     }
 }
