@@ -1,19 +1,66 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-<key>WFWorkflowClientVersion</key><string>2607.0.2</string>
-<key>WFWorkflowMinimumClientVersion</key><integer>900</integer>
-<key>WFWorkflowMinimumClientVersionString</key><string>900</string>
-<key>WFWorkflowIcon</key><dict><key>WFWorkflowIconStartColor</key><integer>4292093695</integer><key>WFWorkflowIconGlyphNumber</key><integer>59511</integer></dict>
-<key>WFWorkflowImportQuestions</key><array/>
-<key>WFWorkflowInputContentItemClasses</key><array/>
-<key>WFWorkflowOutputContentItemClasses</key><array/>
-<key>WFWorkflowTypes</key><array/>
-<key>WFWorkflowActions</key><array><dict>
-<key>WFWorkflowActionIdentifier</key><string>is.workflow.actions.dnd.set</string>
-<key>WFWorkflowActionParameters</key><dict>
-<key>Enabled</key><true/>
-<key>FocusModes</key><dict><key>Identifier</key><string>com.apple.donotdisturb.mode.default</string><key>DisplayString</key><string>방해 금지</string></dict>
-<key>AssertionType</key><string>Turned Off</string>
-</dict></dict></array>
-</dict></plist>
+<plist version="1.0">
+<dict>
+	<key>WFWorkflowActions</key>
+	<array>
+		<dict>
+			<key>WFWorkflowActionIdentifier</key>
+			<string>is.workflow.actions.dnd.set</string>
+			<key>WFWorkflowActionParameters</key>
+			<dict>
+				<key>AssertionType</key>
+				<string>Turned Off</string>
+				<key>Enabled</key>
+				<true/>
+				<key>FocusModes</key>
+				<dict>
+					<key>DisplayString</key>
+					<string>방해 금지</string>
+					<key>Identifier</key>
+					<string>com.apple.donotdisturb.mode.default</string>
+				</dict>
+			</dict>
+		</dict>
+	</array>
+	<key>WFWorkflowClientVersion</key>
+	<string>2607.0.2</string>
+	<key>WFWorkflowIcon</key>
+	<dict>
+		<key>WFWorkflowIconGlyphNumber</key>
+		<integer>59511</integer>
+		<key>WFWorkflowIconStartColor</key>
+		<integer>4292093695</integer>
+	</dict>
+	<key>WFWorkflowImportQuestions</key>
+	<array>
+		<dict>
+			<key>ActionIndex</key>
+			<integer>0</integer>
+			<key>Category</key>
+			<string>Parameter</string>
+			<key>DefaultValue</key>
+			<dict>
+				<key>DisplayString</key>
+				<string>방해 금지</string>
+				<key>Identifier</key>
+				<string>com.apple.donotdisturb.mode.default</string>
+			</dict>
+			<key>ParameterKey</key>
+			<string>FocusModes</string>
+			<key>Text</key>
+			<string>어떤 집중 모드를 쓸까요? '방해 금지'를 골라 주세요.</string>
+		</dict>
+	</array>
+	<key>WFWorkflowInputContentItemClasses</key>
+	<array/>
+	<key>WFWorkflowMinimumClientVersion</key>
+	<integer>900</integer>
+	<key>WFWorkflowMinimumClientVersionString</key>
+	<string>900</string>
+	<key>WFWorkflowOutputContentItemClasses</key>
+	<array/>
+	<key>WFWorkflowTypes</key>
+	<array/>
+</dict>
+</plist>
