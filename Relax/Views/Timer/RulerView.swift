@@ -18,13 +18,35 @@ struct RulerView: View {
                 let lo = max(0, Int((pos - cx / spacing).rounded(.down)) - 1)
                 let hi = min(Int(TimerEngine.maxMinutes), Int((pos + cx / spacing).rounded(.up)) + 1)
                 guard lo <= hi else { return }
+                // 영상 편집 타임라인처럼: 1분 사이에 10초 눈금 5개(30초는 조금 길게), 5분마다 숫자
                 for minute in lo...hi {
-                    let x = cx + (Double(minute) - pos) * spacing
-                    // 5분마다 긴 눈금, 나머지는 짧은 눈금(고정 높이)
-                    let height = minute % 5 == 0 ? 30.0 : 17.0
-                    let rect = CGRect(x: x - 1.5, y: size.height - height, width: 3, height: height)
-                    let lit = Double(minute) <= pos + 0.01
-                    context.fill(Path(roundedRect: rect, cornerRadius: 1.5), with: .color(lit ? accent : Theme.tickOff))
+                    for sub in 0..<RulerTick.perMinute {
+                        let value = Double(minute) + Double(sub) / Double(RulerTick.perMinute)
+                        if value > TimerEngine.maxMinutes + 0.0001 { break }
+                        let x = cx + (value - pos) * spacing
+                        guard x > -4, x < size.width + 4 else { continue }
+                        let tick = RulerTick(minute: minute, sub: sub)
+                        let rect = CGRect(
+                            x: x - tick.width / 2,
+                            y: size.height - tick.height,
+                            width: tick.width,
+                            height: tick.height
+                        )
+                        let lit = value <= pos + 0.0001
+                        context.fill(
+                            Path(roundedRect: rect, cornerRadius: tick.width / 2),
+                            with: .color((lit ? accent : Theme.tickOff).opacity(tick.opacity))
+                        )
+                    }
+                    if minute % 5 == 0 {
+                        let x = cx + (Double(minute) - pos) * spacing
+                        let label = context.resolve(
+                            Text("\(minute)")
+                                .font(.suit(10, .semibold))
+                                .foregroundStyle(Theme.textGray)
+                        )
+                        context.draw(label, at: CGPoint(x: x, y: size.height - RulerTick.majorHeight - 9), anchor: .center)
+                    }
                 }
             }
             .padding(.top, 30)
@@ -53,6 +75,25 @@ struct RulerView: View {
         .accessibilityValue(TimerEngine.label(seconds: pinSeconds))
         .accessibilityAdjustableAction { direction in
             engine.step(minutes: direction == .increment ? 1 : -1)
+        }
+    }
+}
+
+/// 눈금 하나의 모양. 5분 > 1분 > 30초 > 10초 순서로 짧고 가늘고 흐려진다.
+private struct RulerTick {
+    static let perMinute = 6 // 10초마다
+    static let majorHeight = 30.0
+
+    let height: Double
+    let width: Double
+    let opacity: Double
+
+    init(minute: Int, sub: Int) {
+        switch sub {
+        case 0 where minute % 5 == 0: (height, width, opacity) = (Self.majorHeight, 3, 1)
+        case 0: (height, width, opacity) = (20, 3, 1)
+        case Self.perMinute / 2: (height, width, opacity) = (12, 2, 0.85)
+        default: (height, width, opacity) = (7, 1.5, 0.6)
         }
     }
 }
