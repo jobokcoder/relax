@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// 펼친 패널의 탭
@@ -30,8 +31,14 @@ final class NotchViewModel: ObservableObject {
     static let lastTabKey = "lastTab"
 
     let geometry: NotchGeometry
+    let timer: TimerEngine
 
     @Published private(set) var isExpanded = false
+    /// 접힌 노치에 지금 보이는 것
+    @Published private(set) var activity: CollapsedActivity = .none
+    /// 알림이 나타날 때 아래로 살짝 튀는 만큼(pt)
+    @Published private(set) var nudge: CGFloat = 0
+    private var timerObserver: AnyCancellable?
     /// 가상 노치에서 마우스가 올라와 6 → 32 로 커진 상태
     @Published private(set) var isPeeking = false
     @Published var tab: NotchTab {
@@ -46,10 +53,61 @@ final class NotchViewModel: ObservableObject {
     private let expandDelay: TimeInterval = 0.15
     private let collapseDelay: TimeInterval = 0.4
 
-    init(geometry: NotchGeometry) {
+    init(geometry: NotchGeometry, timer: TimerEngine) {
         self.geometry = geometry
+        self.timer = timer
         let saved = UserDefaults.standard.string(forKey: Self.lastTabKey)
         tab = saved.flatMap(NotchTab.init(rawValue:)) ?? .home
+        activity = CollapsedPriority.resolve(currentInputs)
+        // objectWillChange 는 값이 바뀌기 직전에 오므로 다음 차례에 읽는다.
+        timerObserver = timer.objectWillChange
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.refreshActivity() }
+    }
+
+    // MARK: 접힌 노치 상태
+
+    private var currentInputs: CollapsedInputs {
+        // 일정 · Slack · 음악은 4~6단계에서 연결한다.
+        CollapsedInputs(timerDone: timer.doneAlert, timerRunning: timer.isRunning)
+    }
+
+    func refreshActivity() {
+        let next = CollapsedPriority.resolve(currentInputs)
+        guard next != activity else { return }
+        let previous = activity
+        withAnimation(Motion.expand) { activity = next }
+        if next == .timerDone {
+            bounce(by: 8) // 32 → 40 → 32
+        } else if previous == .none && next != .none {
+            bounce(by: 4)
+        }
+    }
+
+    /// 아래로 한 번 툭 튀는 스프링
+    private func bounce(by amount: CGFloat) {
+        guard !Motion.reduceMotion, !isExpanded else { return }
+        withAnimation(.spring(response: 0.18, dampingFraction: 0.8)) { nudge = amount }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { [weak self] in
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.45)) { self?.nudge = 0 }
+        }
+    }
+
+    /// 접힌 노치를 눌렀을 때: 타이머 상태면 타이머 탭을 연다.
+    func tapCollapsed() {
+        switch activity {
+        case .timerDone, .timerRunning:
+            timer.acknowledgeDone()
+            tab = .timer
+        default:
+            break
+        }
+        expand()
+    }
+
+    /// 펼친 패널 높이: 타이머가 끝난 화면은 232
+    var panelHeight: CGFloat {
+        tab == .timer && timer.isDone ? 232 : tab.panelHeight
     }
 
     // MARK: 모양
@@ -59,18 +117,25 @@ final class NotchViewModel: ObservableObject {
         geometry.isVirtual ? Metrics.collapsedHeight : max(Metrics.collapsedHeight, geometry.cameraHeight)
     }
 
-    private var isResting: Bool { geometry.isVirtual && !isPeeking && !isExpanded }
+    /// 가상 노치가 6pt 턱만 보이는 상태(알림도 없고 마우스도 없음)
+    private var isResting: Bool { geometry.isVirtual && !isPeeking && !isExpanded && activity == .none }
 
     var shapeWidth: CGFloat { isExpanded ? Metrics.expandedWidth : Metrics.collapsedWidth }
 
+    /// 알림이 있을 때 접힌 노치 높이(글이 많은 상태만 72 까지)
+    var collapsedContentHeight: CGFloat {
+        activity.isTwoLine ? max(72, collapsedHeight) : collapsedHeight
+    }
+
     var shapeHeight: CGFloat {
-        if isExpanded { return tab.panelHeight }
-        return isResting ? Metrics.virtualRestHeight : collapsedHeight
+        if isExpanded { return panelHeight }
+        return (isResting ? Metrics.virtualRestHeight : collapsedContentHeight) + nudge
     }
 
     var bottomRadius: CGFloat {
         if isExpanded { return Metrics.expandedBottomRadius }
-        return isResting ? Metrics.virtualRestRadius : Metrics.collapsedBottomRadius
+        if isResting { return Metrics.virtualRestRadius }
+        return activity.isTwoLine ? 26 : Metrics.collapsedBottomRadius
     }
 
     var shoulderRadius: CGFloat {

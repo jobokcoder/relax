@@ -3,6 +3,7 @@ import SwiftUI
 /// 탭별 카드 배치. 1단계에서는 카드 자리만 둔다(내용은 다음 단계에서 채움).
 struct TabContentView: View {
     let tab: NotchTab
+    let timer: TimerEngine
 
     var body: some View {
         switch tab {
@@ -17,12 +18,7 @@ struct TabContentView: View {
                 EmptyCard(label: ["임시 보관", "복사 기록", "빠른 메모"][index], index: index)
             }
         case .timer:
-            // 큰 카드 하나 + 오른쪽 빠른 시작 카드(폭 150)
-            HStack(spacing: Metrics.cardGap) {
-                EmptyCard(label: "타이머", index: 0)
-                EmptyCard(label: "빠른 시작", index: 1)
-                    .frame(width: 150)
-            }
+            TimerTabView(engine: timer)
         }
     }
 }
@@ -97,7 +93,7 @@ struct RiseIn: ViewModifier {
 }
 
 #Preview("홈 탭 카드") {
-    TabContentView(tab: .home)
+    TabContentView(tab: .home, timer: TimerEngine())
         .frame(width: 748, height: 194)
         .padding()
         .background(.black)

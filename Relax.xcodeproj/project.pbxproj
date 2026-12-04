@@ -8,12 +8,18 @@
 
 /* Begin PBXFileReference section */
 		A1F0000000000000000000A1 /* Relax.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Relax.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1F0000000000000000000C1 /* RelaxTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RelaxTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		A1F0000000000000000000A2 /* Relax */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Relax;
+			sourceTree = "<group>";
+		};
+		A1F0000000000000000000C2 /* RelaxTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = RelaxTests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -26,13 +32,31 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A1F0000000000000000000C3 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXContainerItemProxy section */
+		A1F0000000000000000000C8 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1F0000000000000000000A9 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A1F0000000000000000000A6;
+			remoteInfo = Relax;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXGroup section */
 		A1F0000000000000000000A4 = {
 			isa = PBXGroup;
 			children = (
 				A1F0000000000000000000A2 /* Relax */,
+				A1F0000000000000000000C2 /* RelaxTests */,
 				A1F0000000000000000000A5 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -41,6 +65,7 @@
 			isa = PBXGroup;
 			children = (
 				A1F0000000000000000000A1 /* Relax.app */,
+				A1F0000000000000000000C1 /* RelaxTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -70,6 +95,29 @@
 			productReference = A1F0000000000000000000A1 /* Relax.app */;
 			productType = "com.apple.product-type.application";
 		};
+		A1F0000000000000000000C6 /* RelaxTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1F0000000000000000000C9 /* Build configuration list for PBXNativeTarget "RelaxTests" */;
+			buildPhases = (
+				A1F0000000000000000000C4 /* Sources */,
+				A1F0000000000000000000C3 /* Frameworks */,
+				A1F0000000000000000000C5 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A1F0000000000000000000C7 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A1F0000000000000000000C2 /* RelaxTests */,
+			);
+			name = RelaxTests;
+			packageProductDependencies = (
+			);
+			productName = RelaxTests;
+			productReference = A1F0000000000000000000C1 /* RelaxTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -82,6 +130,10 @@
 				TargetAttributes = {
 					A1F0000000000000000000A6 = {
 						CreatedOnToolsVersion = 27.2;
+					};
+					A1F0000000000000000000C6 = {
+						CreatedOnToolsVersion = 27.2;
+						TestTargetID = A1F0000000000000000000A6;
 					};
 				};
 			};
@@ -101,12 +153,20 @@
 			projectRoot = "";
 			targets = (
 				A1F0000000000000000000A6 /* Relax */,
+				A1F0000000000000000000C6 /* RelaxTests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		A1F0000000000000000000A8 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1F0000000000000000000C5 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -123,7 +183,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A1F0000000000000000000C4 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A1F0000000000000000000C7 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A1F0000000000000000000A6 /* Relax */;
+			targetProxy = A1F0000000000000000000C8 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		A1F0000000000000000000AB /* Debug */ = {
@@ -187,7 +262,7 @@
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
-				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Relax;
@@ -234,6 +309,42 @@
 			};
 			name = Release;
 		};
+		A1F0000000000000000000CA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jobokcoder.relax.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Relax.app/Contents/MacOS/Relax";
+			};
+			name = Debug;
+		};
+		A1F0000000000000000000CB /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jobokcoder.relax.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Relax.app/Contents/MacOS/Relax";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -251,6 +362,15 @@
 			buildConfigurations = (
 				A1F0000000000000000000AE /* Debug */,
 				A1F0000000000000000000AF /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1F0000000000000000000C9 /* Build configuration list for PBXNativeTarget "RelaxTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1F0000000000000000000CA /* Debug */,
+				A1F0000000000000000000CB /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -15,7 +15,7 @@ struct ExpandedPanelView: View {
             .padding(.horizontal, 4)
             .frame(height: Metrics.topRowHeight)
 
-            TabContentView(tab: model.tab)
+            TabContentView(tab: model.tab, timer: model.timer)
                 .id(model.tab)
                 .transition(.opacity.animation(Motion.ease))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

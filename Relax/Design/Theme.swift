@@ -16,6 +16,8 @@ enum Theme {
     static let textLightGray = Color(hex: 0xC4C4CA)
 
     static let accentDefault = Color(hex: 0xFF7A1A)
+    /// 지금 쓰는 강조색. 설정에서 바꾸는 기능은 7단계에서 붙인다.
+    static var accent: Color { accentDefault }
     static let file = Color(hex: 0xFFD04D)
     static let clipboard = Color(hex: 0x6DB2FF)
     static let slack = Color(hex: 0xB69CFF)

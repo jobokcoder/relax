@@ -1,8 +1,14 @@
 import SwiftUI
 
-/// 패널 창 전체. 위쪽 가운데에 노치 모양을 그리고, 펼치면 안에 탭 내용을 넣는다.
+/// 패널 창 전체. 위쪽 가운데에 노치 모양을 그리고, 접혔을 때는 날개 내용, 펼치면 탭 내용을 넣는다.
 struct NotchRootView: View {
     @ObservedObject var model: NotchViewModel
+    @ObservedObject var timer: TimerEngine
+
+    init(model: NotchViewModel) {
+        self.model = model
+        self.timer = model.timer
+    }
 
     private var shape: NotchShape {
         NotchShape(
@@ -20,11 +26,23 @@ struct NotchRootView: View {
                 // 패널 그림자: 아래로 넓고 부드럽게 (y 36, blur 60)
                 .shadow(color: .black.opacity(model.isExpanded ? 0.5 : 0), radius: 30, x: 0, y: 36)
                 .contentShape(shape)
-                .onTapGesture { model.expand() }
+                .onTapGesture { model.tapCollapsed() }
+
+            if !model.isExpanded && model.activity != .none {
+                CollapsedContentView(activity: model.activity, timer: timer)
+                    .frame(width: Metrics.collapsedWidth, height: model.collapsedHeight)
+                    .id(activityKey)
+                    // 안쪽 내용은 0.45초 뒤 페이드와 확대로 들어온다.
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .scale(scale: 0.8)).animation(Motion.ease.delay(0.45)),
+                        removal: .opacity.animation(.easeOut(duration: 0.12))
+                    ))
+                    .allowsHitTesting(false)
+            }
 
             if model.isExpanded {
                 ExpandedPanelView(model: model)
-                    .frame(width: Metrics.expandedWidth, height: model.tab.panelHeight, alignment: .top)
+                    .frame(width: Metrics.expandedWidth, height: model.panelHeight, alignment: .top)
                     .mask(shape)
                     .transition(.asymmetric(
                         insertion: .opacity.animation(.easeOut(duration: 0.12)),
@@ -35,20 +53,31 @@ struct NotchRootView: View {
         .frame(width: Metrics.windowWidth, height: Metrics.windowHeight, alignment: .top)
         .environment(\.colorScheme, .dark)
     }
+
+    private var activityKey: String {
+        switch model.activity {
+        case .none: "none"
+        case .music: "music"
+        case .slack: "slack"
+        case .timerRunning: "timerRunning"
+        case .eventSoon: "eventSoon"
+        case .timerDone: "timerDone"
+        }
+    }
 }
 
 #Preview("접힘 · 실제 노치") {
-    NotchRootView(model: NotchViewModel(geometry: .previewHardware))
+    NotchRootView(model: NotchViewModel(geometry: .previewHardware, timer: TimerEngine()))
         .background(Color(hex: 0xE9EBEF))
 }
 
 #Preview("접힘 · 가상 노치") {
-    NotchRootView(model: NotchViewModel(geometry: .previewVirtual))
+    NotchRootView(model: NotchViewModel(geometry: .previewVirtual, timer: TimerEngine()))
         .background(Color(hex: 0xE9EBEF))
 }
 
 #Preview("펼침") {
-    let model = NotchViewModel(geometry: .previewHardware)
+    let model = NotchViewModel(geometry: .previewHardware, timer: TimerEngine())
     model.expand()
     return NotchRootView(model: model)
         .background(Color(hex: 0xE9EBEF))
