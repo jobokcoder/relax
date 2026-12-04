@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// 맥 집중 모드(방해 금지) 켜고 끄기.
 ///
@@ -6,6 +6,7 @@ import Foundation
 /// 그래서 사용자가 만들어 둔 단축어 두 개를 `shortcuts run` 으로 실행한다.
 ///   - "Relax 집중 켜기": 집중 모드 설정 → 방해 금지 켜기
 ///   - "Relax 집중 끄기": 집중 모드 설정 → 방해 금지 끄기
+/// 단축어가 없으면 앱에 넣어 둔 서명된 단축어 파일을 열어 준다(단축어 앱에서 '추가'만 누르면 됨).
 /// 제어 센터에서 직접 바꾸면 이 표시와 어긋날 수 있다(현재 상태를 읽는 공식 방법이 없음).
 @MainActor
 final class FocusMode: ObservableObject {
@@ -18,7 +19,7 @@ final class FocusMode: ObservableObject {
     @Published private(set) var isOn: Bool
     /// 단축어 실행 중
     @Published private(set) var isBusy = false
-    /// 단축어가 없어서 실패함 → 만드는 방법을 안내
+    /// 단축어가 없어서 실패함 → 다음에 누르면 설치 창을 연다
     @Published private(set) var needsSetup = false
 
     /// 테스트에서 바꿔 끼운다. 단축어 이름을 받아 성공 여부를 돌려준다.
@@ -30,6 +31,11 @@ final class FocusMode: ObservableObject {
 
     func toggle() {
         guard !isBusy else { return }
+        if needsSetup {
+            needsSetup = false
+            Task { await installMissingShortcuts() }
+            return
+        }
         let want = !isOn
         // 누르자마자 색이 바뀌게 먼저 바꾸고, 실패하면 되돌린다.
         isOn = want
@@ -47,8 +53,36 @@ final class FocusMode: ObservableObject {
         }
     }
 
-    func dismissSetup() {
-        needsSetup = false
+    /// 아직 없는 단축어만 단축어 앱으로 연다. 사용자가 '단축어 추가'를 누르면 끝.
+    func installMissingShortcuts() async {
+        let existing = await Self.listShortcuts()
+        for name in [Self.onShortcut, Self.offShortcut] where !existing.contains(name) {
+            guard let url = Bundle.main.url(forResource: name, withExtension: "shortcut") else { continue }
+            NSWorkspace.shared.open(url)
+            // 두 창이 한꺼번에 뜨면 하나가 묻힐 수 있어서 조금 띄운다.
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+        }
+    }
+
+    nonisolated static func listShortcuts() async -> Set<String> {
+        await withCheckedContinuation { continuation in
+            let process = Process()
+            let pipe = Pipe()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/shortcuts")
+            process.arguments = ["list"]
+            process.standardOutput = pipe
+            process.standardError = FileHandle.nullDevice
+            process.terminationHandler = { _ in
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                let names = String(decoding: data, as: UTF8.self).split(separator: "\n").map(String.init)
+                continuation.resume(returning: Set(names))
+            }
+            do {
+                try process.run()
+            } catch {
+                continuation.resume(returning: [])
+            }
+        }
     }
 
     nonisolated static func runShortcut(_ name: String) async -> Bool {

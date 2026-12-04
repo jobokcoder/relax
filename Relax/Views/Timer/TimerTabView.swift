@@ -113,7 +113,7 @@ private struct FocusToggle: View {
                 Image(systemName: focus.isOn ? "moon.fill" : "moon")
                     .font(.system(size: 12, weight: .bold))
                     .contentTransition(.symbolEffect(.replace))
-                Text(focus.needsSetup ? "단축어 없음" : "집중 모드")
+                Text(focus.needsSetup ? "단축어 설치" : "집중 모드")
                     .font(.suit(14, .bold))
             }
             .foregroundStyle(focus.isOn ? Color.black : Theme.textLightGray)
@@ -128,7 +128,7 @@ private struct FocusToggle: View {
         }
         .buttonStyle(PressableStyle())
         .help(focus.needsSetup
-            ? "단축어 앱에 '\(FocusMode.onShortcut)'·'\(FocusMode.offShortcut)' 단축어를 만들어 주세요"
+            ? "누르면 단축어 앱이 열려요. '단축어 추가'를 눌러 주세요"
             : "켜면 맥 알림이 오지 않아요(방해 금지)")
         .accessibilityLabel("집중 모드")
         .accessibilityValue(focus.isOn ? "켬" : "끔")
