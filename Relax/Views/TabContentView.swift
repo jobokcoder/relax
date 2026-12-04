@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// 탭별 카드 배치. 1단계에서는 카드 자리만 둔다(내용은 다음 단계에서 채움).
+/// 탭별 카드 배치. 홈은 아직 카드 자리만 둔다(4~5단계에서 채움).
 struct TabContentView: View {
     let tab: NotchTab
     let timer: TimerEngine
+    let shelf: ShelfStore
 
     var body: some View {
         switch tab {
@@ -13,10 +14,7 @@ struct TabContentView: View {
                 EmptyCard(label: ["음악", "날짜", "거울"][index], index: index)
             }
         case .shelf:
-            // 카드 3칸, 같은 폭
-            RatioRow(ratios: [1, 1, 1]) { index in
-                EmptyCard(label: ["임시 보관", "복사 기록", "빠른 메모"][index], index: index)
-            }
+            ShelfTabView(store: shelf)
         case .timer:
             TimerTabView(engine: timer)
         }
@@ -93,7 +91,7 @@ struct RiseIn: ViewModifier {
 }
 
 #Preview("홈 탭 카드") {
-    TabContentView(tab: .home, timer: TimerEngine())
+    TabContentView(tab: .home, timer: TimerEngine(), shelf: ShelfStore())
         .frame(width: 748, height: 194)
         .padding()
         .background(.black)

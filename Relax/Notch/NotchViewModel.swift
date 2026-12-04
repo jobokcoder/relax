@@ -32,6 +32,12 @@ final class NotchViewModel: ObservableObject {
 
     let geometry: NotchGeometry
     let timer: TimerEngine
+    let shelf: ShelfStore
+
+    /// 파일을 끌고 노치 근처에 와서 '끌어다 놓기' 패널이 열린 상태 (3-7)
+    @Published private(set) var isDropping = false
+    /// 막 놓은 칸("보관함에 넣었어요" 등을 잠깐 보여 줌)
+    @Published private(set) var dropDone: DropZone?
 
     @Published private(set) var isExpanded = false
     /// 접힌 노치에 지금 보이는 것
@@ -53,9 +59,10 @@ final class NotchViewModel: ObservableObject {
     private let expandDelay: TimeInterval = 0.15
     private let collapseDelay: TimeInterval = 0.4
 
-    init(geometry: NotchGeometry, timer: TimerEngine) {
+    init(geometry: NotchGeometry, timer: TimerEngine, shelf: ShelfStore) {
         self.geometry = geometry
         self.timer = timer
+        self.shelf = shelf
         let saved = UserDefaults.standard.string(forKey: Self.lastTabKey)
         tab = saved.flatMap(NotchTab.init(rawValue:)) ?? .home
         activity = CollapsedPriority.resolve(currentInputs)
@@ -107,7 +114,8 @@ final class NotchViewModel: ObservableObject {
 
     /// 펼친 패널 높이: 타이머가 끝난 화면은 232
     var panelHeight: CGFloat {
-        tab == .timer && timer.isDone ? 232 : tab.panelHeight
+        if isDropping { return 226 }
+        return tab == .timer && timer.isDone ? 232 : tab.panelHeight
     }
 
     // MARK: 모양
@@ -163,6 +171,8 @@ final class NotchViewModel: ObservableObject {
     @discardableResult
     func updateHover(at point: CGPoint) -> Bool {
         let inside = hitRect.contains(point)
+        // 끌어다 놓는 중에는 펼침 · 접힘을 fileDragMoved 가 맡는다.
+        if isDropping { return inside }
         guard inside != isHovering else { return inside }
         isHovering = inside
         inside ? mouseEntered() : mouseExited()
@@ -207,6 +217,90 @@ final class NotchViewModel: ObservableObject {
     func select(_ newTab: NotchTab) {
         guard newTab != tab else { return }
         withAnimation(Motion.expand) { tab = newTab }
+    }
+
+    // MARK: 파일 끌어다 놓기 (3-7)
+
+    /// 파일을 끌고 이 안에 오면 패널을 연다: 노치 아래로 넉넉하게
+    private var dropTriggerRect: CGRect {
+        let width: CGFloat = 520
+        let height: CGFloat = 90
+        return CGRect(x: geometry.centerX - width / 2, y: geometry.topY - height, width: width, height: height + 2)
+    }
+
+    /// 열린 뒤에는 패널과 그 둘레 40pt 안에 있는 동안 유지한다.
+    private var dropKeepRect: CGRect {
+        hitRect.insetBy(dx: -40, dy: -40)
+    }
+
+    /// 파일을 끄는 중 마우스가 움직였다. 패널이 마우스를 받아야 하면 true.
+    func fileDragMoved(to point: CGPoint) -> Bool {
+        if isDropping {
+            if dropDone == nil && !dropKeepRect.contains(point) { endDropping() }
+        } else if dropTriggerRect.contains(point) {
+            cancel(&expandWork)
+            cancel(&collapseWork)
+            dropDone = nil
+            withAnimation(Motion.expand) {
+                isDropping = true
+                isExpanded = true
+            }
+        }
+        return isDropping && hitRect.contains(point)
+    }
+
+    /// 마우스 버튼을 놓았다. 칸에 놓았으면 drop 이 이어서 처리하고, 아니면 닫는다.
+    func fileDragEnded() {
+        guard isDropping else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard let self, self.isDropping, self.dropDone == nil else { return }
+            self.endDropping()
+        }
+    }
+
+    func drop(_ providers: [NSItemProvider], on zone: DropZone) {
+        dropDone = zone
+        let shelf = shelf
+        Task { @MainActor in
+            let urls = await ShelfStore.fileURLs(from: providers)
+            switch zone {
+            case .shelf:
+                await shelf.add(urls)
+                try? await Task.sleep(nanoseconds: 900_000_000)
+                // 넣은 뒤에는 보관함 탭을 보여 준다.
+                tab = .shelf
+                endDropping(stayOpen: true)
+            case .airDrop:
+                if let service = NSSharingService(named: .sendViaAirDrop), service.canPerform(withItems: urls) {
+                    NSApp.activate(ignoringOtherApps: true)
+                    service.perform(withItems: urls)
+                }
+                try? await Task.sleep(nanoseconds: 700_000_000)
+                endDropping()
+            }
+        }
+    }
+
+    #if DEBUG
+    /// 화면 확인용: 끌어다 놓기 패널을 바로 연다.
+    func debugShowDrop() {
+        isDropping = true
+        isExpanded = true
+    }
+    #endif
+
+    private func endDropping(stayOpen: Bool = false) {
+        withAnimation(stayOpen ? Motion.expand : Motion.collapse) {
+            isDropping = false
+            dropDone = nil
+            if !stayOpen {
+                isExpanded = false
+                isPeeking = false
+            }
+        }
+        // 마우스가 패널 밖에 있으면 평소처럼 잠시 뒤 접히게 한다.
+        isHovering = stayOpen
+        updateHover(at: NSEvent.mouseLocation)
     }
 
     // MARK: 예약 도우미

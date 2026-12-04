@@ -18,8 +18,8 @@ final class NotchWindowController {
     let model: NotchViewModel
     private let panel: NotchPanel
 
-    init(geometry: NotchGeometry, timer: TimerEngine) {
-        model = NotchViewModel(geometry: geometry, timer: timer)
+    init(geometry: NotchGeometry, timer: TimerEngine, shelf: ShelfStore) {
+        model = NotchViewModel(geometry: geometry, timer: timer, shelf: shelf)
 
         let size = CGSize(width: Metrics.windowWidth, height: Metrics.windowHeight)
         let frame = NSRect(
@@ -61,6 +61,15 @@ final class NotchWindowController {
         return inside || model.needsTracking
     }
 
+    /// 파일을 끄는 중. 계속 지켜봐야 하면 true.
+    func handleFileDrag(at point: CGPoint) -> Bool {
+        let inside = model.fileDragMoved(to: point)
+        if panel.ignoresMouseEvents == inside {
+            panel.ignoresMouseEvents = !inside
+        }
+        return true
+    }
+
     func close() {
         panel.orderOut(nil)
         panel.close()
@@ -73,6 +82,12 @@ final class NotchManager {
     private var controllers: [NotchWindowController] = []
     /// 타이머는 화면이 여러 개여도 하나다.
     private let timer = TimerEngine()
+    /// 보관함도 하나다.
+    private let shelf = ShelfStore()
+    /// 파일 끌기 감지: 버튼을 누를 때의 끌기 클립보드 번호와 비교한다.
+    private let dragPasteboard = NSPasteboard(name: .drag)
+    private var dragStartCount = 0
+    private var isFileDragging = false
     private var monitors: [Any] = []
     private var pollTimer: Timer?
     private var screenObserver: NSObjectProtocol?
@@ -80,6 +95,8 @@ final class NotchManager {
     private var lastMode = ExternalNotchMode.current
 
     func start() {
+        shelf.startWatchingClipboard()
+        dragStartCount = dragPasteboard.changeCount
         rebuild()
         #if DEBUG
         // 화면 확인용: `-RelaxDebugTimerSeconds 8` 로 실행하면 8초 타이머를 바로 시작한다.
@@ -104,14 +121,19 @@ final class NotchManager {
 
         // 다른 앱 위에서 움직일 때는 전역 감시, 우리 패널 위에서는 로컬 감시로 받는다.
         // 마우스 이동 전역 감시는 손쉬운 사용 권한이 필요 없다.
-        let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
-        if let global = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] _ in
-            MainActor.assumeIsolated { self?.mouseChanged() }
+        // 버튼 누름 · 뗌도 받아서 파일 끌기의 시작과 끝을 안다.
+        let mask: NSEvent.EventTypeMask = [
+            .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged, .leftMouseDown, .leftMouseUp,
+        ]
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] event in
+            let type = event.type
+            MainActor.assumeIsolated { self?.mouseEvent(type) }
         }) {
             monitors.append(global)
         }
         if let local = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self] event in
-            MainActor.assumeIsolated { self?.mouseChanged() }
+            let type = event.type
+            MainActor.assumeIsolated { self?.mouseEvent(type) }
             return event
         }) {
             monitors.append(local)
@@ -124,20 +146,64 @@ final class NotchManager {
         controllers = NSScreen.screens.compactMap { screen in
             let geometry = NotchGeometry.detect(on: screen)
             if geometry.isVirtual && lastMode == .hidden { return nil }
-            return NotchWindowController(geometry: geometry, timer: timer)
+            return NotchWindowController(geometry: geometry, timer: timer, shelf: shelf)
         }
         #if DEBUG
         // 화면 확인용: `-RelaxDebugExpanded YES` 로 실행하면 펼친 상태로 시작한다.
         if UserDefaults.standard.bool(forKey: "RelaxDebugExpanded") {
             controllers.forEach { $0.model.expand() }
         }
+        // `-RelaxDebugDropping YES`: 끌어다 놓기 패널로 시작
+        if UserDefaults.standard.bool(forKey: "RelaxDebugDropping") {
+            controllers.forEach { $0.model.debugShowDrop() }
+        }
         #endif
         mouseChanged()
     }
 
+    private func mouseEvent(_ type: NSEvent.EventType) {
+        switch type {
+        case .leftMouseDown:
+            dragStartCount = dragPasteboard.changeCount
+        case .leftMouseUp:
+            if isFileDragging { endFileDrag() }
+            ShelfStore.isDraggingOut = false
+        default:
+            break
+        }
+        mouseChanged()
+    }
+
+    /// 끌기 클립보드가 바뀌었고 파일이 들어 있으면 파일을 끄는 중이다(우리 보관함에서 꺼내는 건 빼고).
+    private func detectFileDrag() {
+        guard !isFileDragging, !ShelfStore.isDraggingOut,
+              NSEvent.pressedMouseButtons & 1 == 1,
+              dragPasteboard.changeCount != dragStartCount else { return }
+        dragStartCount = dragPasteboard.changeCount
+        if dragPasteboard.types?.contains(.fileURL) == true {
+            isFileDragging = true
+        }
+    }
+
+    private func endFileDrag() {
+        isFileDragging = false
+        controllers.forEach { $0.model.fileDragEnded() }
+    }
+
     private func mouseChanged() {
         let point = NSEvent.mouseLocation
-        var keepWatching = false
+        detectFileDrag()
+        if isFileDragging {
+            // 뗌 이벤트를 놓쳤을 때를 대비해 버튼 상태도 본다.
+            if NSEvent.pressedMouseButtons & 1 == 0 {
+                endFileDrag()
+            } else {
+                controllers.forEach { _ = $0.handleFileDrag(at: point) }
+                startPolling()
+                return
+            }
+        }
+        var keepWatching = NSEvent.pressedMouseButtons & 1 == 1
         for controller in controllers where controller.handleMouse(at: point) {
             keepWatching = true
         }

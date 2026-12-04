@@ -203,3 +203,64 @@ final class FocusModeTests: XCTestCase {
         XCTAssertTrue(focus.needsSetup)
     }
 }
+
+@MainActor
+final class ShelfStoreTests: XCTestCase {
+    private var root: URL!
+
+    override func setUp() {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("relax-test-\(UUID().uuidString)")
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    /// 복사 기록은 최근 3개, 같은 글은 맨 위로 올리고 겹치지 않는다.
+    func testClipsKeepRecentThreeWithoutDuplicates() {
+        let store = ShelfStore(root: root)
+        for text in ["a", "b", "c", "d"] { store.addClip(text) }
+        XCTAssertEqual(store.clips.map(\.text), ["d", "c", "b"])
+        store.addClip("b")
+        XCTAssertEqual(store.clips.map(\.text), ["b", "d", "c"])
+        store.addClip("   ")
+        XCTAssertEqual(store.clips.count, 3)
+    }
+
+    /// 비밀번호 관리자가 표시한 항목은 저장하지 않는다.
+    func testConcealedClipsAreSkipped() {
+        XCTAssertTrue(ShelfStore.shouldRecord(types: [.string]))
+        XCTAssertFalse(ShelfStore.shouldRecord(types: [.string, .init("org.nspasteboard.ConcealedType")]))
+        XCTAssertFalse(ShelfStore.shouldRecord(types: [.string, .init("org.nspasteboard.TransientType")]))
+    }
+
+    /// 메모는 맨 위에 쌓이고, 다시 열어도 남아 있다.
+    func testMemosPersist() {
+        let store = ShelfStore(root: root)
+        store.addMemo("첫 메모")
+        store.addMemo("둘째 메모")
+        store.addMemo("  ")
+        XCTAssertEqual(store.memos.map(\.text), ["둘째 메모", "첫 메모"])
+        XCTAssertEqual(ShelfStore(root: root).memos.map(\.text), ["둘째 메모", "첫 메모"])
+    }
+
+    /// 파일은 복사본으로 보관되고, 원본을 지워도 남는다. 빼면 복사본도 지운다.
+    func testFilesAreCopiedAndRemoved() async throws {
+        let source = root.appendingPathComponent("원본.txt")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try "hello".write(to: source, atomically: true, encoding: .utf8)
+
+        let store = ShelfStore(root: root)
+        let added = await store.add([source])
+        XCTAssertEqual(added, 1)
+        let file = try XCTUnwrap(store.files.first)
+        XCTAssertEqual(file.name, "원본.txt")
+        try FileManager.default.removeItem(at: source)
+        XCTAssertEqual(try String(contentsOf: store.url(of: file), encoding: .utf8), "hello")
+        XCTAssertEqual(ShelfStore(root: root).files, [file])
+
+        store.remove(file)
+        XCTAssertTrue(store.files.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.url(of: file).path))
+    }
+}

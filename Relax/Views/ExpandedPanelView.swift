@@ -5,6 +5,15 @@ struct ExpandedPanelView: View {
     @ObservedObject var model: NotchViewModel
 
     var body: some View {
+        if model.isDropping {
+            DropPanelView(model: model)
+                .transition(.opacity.animation(Motion.ease))
+        } else {
+            tabs
+        }
+    }
+
+    private var tabs: some View {
         VStack(spacing: 0) {
             // 맨 윗줄(높이 46): 카메라 왼쪽에 탭 스위치, 오른쪽에 설정 원형 버튼
             HStack {
@@ -15,7 +24,7 @@ struct ExpandedPanelView: View {
             .padding(.horizontal, 4)
             .frame(height: Metrics.topRowHeight)
 
-            TabContentView(tab: model.tab, timer: model.timer)
+            TabContentView(tab: model.tab, timer: model.timer, shelf: model.shelf)
                 .id(model.tab)
                 .transition(.opacity.animation(Motion.ease))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

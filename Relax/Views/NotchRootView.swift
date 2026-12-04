@@ -67,17 +67,17 @@ struct NotchRootView: View {
 }
 
 #Preview("접힘 · 실제 노치") {
-    NotchRootView(model: NotchViewModel(geometry: .previewHardware, timer: TimerEngine()))
+    NotchRootView(model: NotchViewModel(geometry: .previewHardware, timer: TimerEngine(), shelf: ShelfStore()))
         .background(Color(hex: 0xE9EBEF))
 }
 
 #Preview("접힘 · 가상 노치") {
-    NotchRootView(model: NotchViewModel(geometry: .previewVirtual, timer: TimerEngine()))
+    NotchRootView(model: NotchViewModel(geometry: .previewVirtual, timer: TimerEngine(), shelf: ShelfStore()))
         .background(Color(hex: 0xE9EBEF))
 }
 
 #Preview("펼침") {
-    let model = NotchViewModel(geometry: .previewHardware, timer: TimerEngine())
+    let model = NotchViewModel(geometry: .previewHardware, timer: TimerEngine(), shelf: ShelfStore())
     model.expand()
     return NotchRootView(model: model)
         .background(Color(hex: 0xE9EBEF))
