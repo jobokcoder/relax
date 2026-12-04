@@ -16,7 +16,7 @@
 				<key>FocusModes</key>
 				<dict>
 					<key>DisplayString</key>
-					<string>방해 금지</string>
+					<string>방해금지 모드</string>
 					<key>Identifier</key>
 					<string>com.apple.donotdisturb.mode.default</string>
 				</dict>
@@ -33,25 +33,7 @@
 		<integer>4292093695</integer>
 	</dict>
 	<key>WFWorkflowImportQuestions</key>
-	<array>
-		<dict>
-			<key>ActionIndex</key>
-			<integer>0</integer>
-			<key>Category</key>
-			<string>Parameter</string>
-			<key>DefaultValue</key>
-			<dict>
-				<key>DisplayString</key>
-				<string>방해 금지</string>
-				<key>Identifier</key>
-				<string>com.apple.donotdisturb.mode.default</string>
-			</dict>
-			<key>ParameterKey</key>
-			<string>FocusModes</string>
-			<key>Text</key>
-			<string>어떤 집중 모드를 쓸까요? '방해 금지'를 골라 주세요.</string>
-		</dict>
-	</array>
+	<array/>
 	<key>WFWorkflowInputContentItemClasses</key>
 	<array/>
 	<key>WFWorkflowMinimumClientVersion</key>

@@ -55,7 +55,7 @@ final class FocusMode: ObservableObject {
 
     /// 아직 없는 단축어만 단축어 앱으로 연다. 사용자가 '단축어 추가'를 누르면 끝.
     func installMissingShortcuts() async {
-        let existing = await Self.listShortcuts()
+        let existing = Set(await Self.listShortcuts().map(\.precomposedStringWithCanonicalMapping))
         for name in [Self.onShortcut, Self.offShortcut] where !existing.contains(name) {
             guard let url = Bundle.main.url(forResource: name, withExtension: "shortcut") else { continue }
             NSWorkspace.shared.open(url)
@@ -64,7 +64,7 @@ final class FocusMode: ObservableObject {
         }
     }
 
-    nonisolated static func listShortcuts() async -> Set<String> {
+    nonisolated static func listShortcuts() async -> [String] {
         await withCheckedContinuation { continuation in
             let process = Process()
             let pipe = Pipe()
@@ -75,7 +75,7 @@ final class FocusMode: ObservableObject {
             process.terminationHandler = { _ in
                 let data = pipe.fileHandleForReading.readDataToEndOfFile()
                 let names = String(decoding: data, as: UTF8.self).split(separator: "\n").map(String.init)
-                continuation.resume(returning: Set(names))
+                continuation.resume(returning: names)
             }
             do {
                 try process.run()
@@ -85,7 +85,17 @@ final class FocusMode: ObservableObject {
         }
     }
 
+    /// 파일에서 가져온 단축어는 한글이 자모로 쪼개진(NFD) 이름으로 저장된다.
+    /// `shortcuts run` 은 글자 그대로 비교하므로, 목록에서 실제 이름을 찾아 그대로 넘긴다.
     nonisolated static func runShortcut(_ name: String) async -> Bool {
+        let actual = await listShortcuts().first {
+            $0.precomposedStringWithCanonicalMapping == name.precomposedStringWithCanonicalMapping
+        }
+        guard let actual else { return false }
+        return await run(actual)
+    }
+
+    nonisolated private static func run(_ name: String) async -> Bool {
         await withCheckedContinuation { continuation in
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/usr/bin/shortcuts")
