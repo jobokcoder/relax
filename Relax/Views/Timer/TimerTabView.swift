@@ -53,7 +53,7 @@ private struct TimerCard: View {
                 Spacer(minLength: 0)
                 PlayStopButton(isRunning: engine.isRunning && !engine.isEditing) { engine.toggle() }
                 Spacer(minLength: 0)
-                StatusTag(text: engine.statusTag, highlighted: engine.isDone)
+                FocusToggle(focus: FocusMode.shared)
                     .frame(width: 210, alignment: .trailing)
             }
         }
@@ -103,19 +103,35 @@ private struct PlayStopButton: View {
     }
 }
 
-/// 오른쪽 이름표: 고르는 중 / 집중 중 / 준비 / 끝
-private struct StatusTag: View {
-    let text: String
-    let highlighted: Bool
+/// 오른쪽 집중 모드 토글: 켜면 강조색, 끄면 회색. 맥 방해 금지를 켜고 끈다.
+private struct FocusToggle: View {
+    @ObservedObject var focus: FocusMode
 
     var body: some View {
-        Text(text)
-            .font(.suit(14, .bold))
-            .foregroundStyle(highlighted ? Color.black : Theme.textLightGray)
+        Button { focus.toggle() } label: {
+            HStack(spacing: 6) {
+                Image(systemName: focus.isOn ? "moon.fill" : "moon")
+                    .font(.system(size: 12, weight: .bold))
+                    .contentTransition(.symbolEffect(.replace))
+                Text(focus.needsSetup ? "단축어 없음" : "집중 모드")
+                    .font(.suit(14, .bold))
+            }
+            .foregroundStyle(focus.isOn ? Color.black : Theme.textLightGray)
             .padding(.horizontal, 16)
             .frame(height: 34)
-            .background(Capsule().fill(highlighted ? Theme.accent : Theme.subCircle))
-            .animation(Motion.ease, value: text)
+            .background(Capsule().fill(focus.isOn ? Theme.accent : Theme.subCircle))
+            .shadow(color: Theme.accent.opacity(focus.isOn ? 0.55 : 0), radius: 10, y: 6)
+            .opacity(focus.isBusy ? 0.75 : 1)
+            .contentShape(Capsule())
+            .animation(Motion.ease, value: focus.isOn)
+            .animation(Motion.ease, value: focus.needsSetup)
+        }
+        .buttonStyle(PressableStyle())
+        .help(focus.needsSetup
+            ? "단축어 앱에 '\(FocusMode.onShortcut)'·'\(FocusMode.offShortcut)' 단축어를 만들어 주세요"
+            : "켜면 맥 알림이 오지 않아요(방해 금지)")
+        .accessibilityLabel("집중 모드")
+        .accessibilityValue(focus.isOn ? "켬" : "끔")
     }
 }
 

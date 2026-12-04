@@ -160,3 +160,35 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertEqual(TimerEngine.seconds(atMinutes: 2.5), 150)
     }
 }
+
+@MainActor
+final class FocusModeTests: XCTestCase {
+    override func tearDown() {
+        UserDefaults.standard.removeObject(forKey: FocusMode.storageKey)
+    }
+
+    /// 단축어가 성공하면 켜진 채로 남고, 같은 이름의 단축어를 부른다.
+    func testToggleRunsShortcut() async throws {
+        let focus = FocusMode()
+        var called: [String] = []
+        focus.runner = { called.append($0); return true }
+        let start = focus.isOn
+        focus.toggle()
+        XCTAssertEqual(focus.isOn, !start)
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(called, [start ? FocusMode.offShortcut : FocusMode.onShortcut])
+        XCTAssertEqual(focus.isOn, !start)
+        XCTAssertFalse(focus.needsSetup)
+    }
+
+    /// 단축어가 없으면 원래대로 돌아가고 안내를 띄운다.
+    func testMissingShortcutReverts() async throws {
+        let focus = FocusMode()
+        focus.runner = { _ in false }
+        let start = focus.isOn
+        focus.toggle()
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(focus.isOn, start)
+        XCTAssertTrue(focus.needsSetup)
+    }
+}
