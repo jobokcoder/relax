@@ -21,6 +21,15 @@ final class TickFeedback {
         }
     }
 
+    /// 정각 분에 자석처럼 붙을 때: 진동 + 톡 소리
+    func snap() {
+        lastTick = CACurrentMediaTime()
+        NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+        if UserDefaults.standard.object(forKey: Self.soundKey) as? Bool ?? true {
+            sound.play()
+        }
+    }
+
     /// 양 끝(1초 · 30분)에 닿았을 때 한 번 "턱"
     func edge() {
         NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)

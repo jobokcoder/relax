@@ -60,19 +60,15 @@ final class TimerEngine: ObservableObject {
     static let flingCarryWindow = 0.6
     /// 트랙패드로 튕겼을 때 OS 가 이어 보내는 관성 스크롤에 곱하는 배율
     static let scrollMomentumScale = 0.6
-    /// 자석 스냅: 끄는 중 정각 분 근처(보통 ±9초, 천천히 끌 때 ±4초)에서 그 분으로 끌려간다.
-    static let magnetRadius = 0.15
-    static let fineMagnetRadius = 0.06
+    /// 자석 스냅: 끄는 중 정각 분 근처(보통 ±7초, 천천히 끌 때 ±3초)에 들어오면 그 분에 "뚝" 붙는다.
+    static let magnetRadius = 0.12
+    static let fineMagnetRadius = 0.05
 
-    /// 손가락이 가리키는 값을 가까운 정각 분 쪽으로 당긴다.
-    /// 분에서 d 만큼 떨어져 있으면 d·(d/반경)² 만 떨어진 곳에 보인다 — 가운데일수록 세게 붙고, 반경 끝에서는 그대로.
+    /// 반경 안이면 정각 분, 밖이면 손가락 그대로. 경계에서 툭 넘어가고 툭 떨어진다.
     static func magnet(_ raw: Double, radius: Double) -> Double {
         let minute = raw.rounded()
-        guard minute >= 1 else { return raw }
-        let d = raw - minute
-        let ratio = abs(d) / radius
-        guard ratio < 1 else { return raw }
-        return minute + d * ratio * ratio
+        guard minute >= 1, abs(raw - minute) < radius else { return raw }
+        return minute
     }
 
     @Published private(set) var isEditing = false
@@ -233,6 +229,7 @@ final class TimerEngine: ObservableObject {
         ruler.isFine = false
         targetAtEdge = ruler.pos <= Self.minMinutes || ruler.pos >= Self.maxMinutes
         rawDragTarget = ruler.pos
+        snappedMinute = ruler.pos == ruler.pos.rounded() ? ruler.pos : nil
     }
 
     /// 끌기 배율: 천천히 끌면 0.6(정밀), 보통 1, 빠르면 최대 1.2
@@ -419,6 +416,8 @@ final class TimerEngine: ObservableObject {
 
     /// 끄는 중 손가락이 가리키는 값(자석 적용 전)
     private var rawDragTarget: Double = 0
+    /// 지금 붙어 있는 정각 분
+    private var snappedMinute: Double?
 
     private func moveDragTarget(by d: Double) {
         let proposed = rawDragTarget + d
@@ -431,6 +430,10 @@ final class TimerEngine: ObservableObject {
             targetAtEdge = false
         }
         isAtEdge = targetAtEdge
+        // 정각 분에 새로 붙는 순간 한 번 "뚝"
+        let snapped: Double? = target == target.rounded() && target >= 1 ? target : nil
+        if let snapped, snapped != snappedMinute { feedback.snap() }
+        snappedMinute = snapped
         physics = .follow(target: target)
         startFrames()
     }
@@ -584,7 +587,9 @@ final class TimerEngine: ObservableObject {
                 physics = .idle
                 return
             }
-            setPos(ruler.pos + d * 0.25)
+            // 정각에 붙을 때는 빠르게 끌려가서 "뚝" 하는 느낌
+            let pull = target == target.rounded() ? 0.45 : 0.25
+            setPos(ruler.pos + d * pull)
         }
     }
 }
