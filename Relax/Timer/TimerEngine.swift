@@ -60,6 +60,20 @@ final class TimerEngine: ObservableObject {
     static let flingCarryWindow = 0.6
     /// 트랙패드로 튕겼을 때 OS 가 이어 보내는 관성 스크롤에 곱하는 배율
     static let scrollMomentumScale = 0.6
+    /// 자석 스냅: 끄는 중 정각 분 근처(보통 ±9초, 천천히 끌 때 ±4초)에서 그 분으로 끌려간다.
+    static let magnetRadius = 0.15
+    static let fineMagnetRadius = 0.06
+
+    /// 손가락이 가리키는 값을 가까운 정각 분 쪽으로 당긴다.
+    /// 분에서 d 만큼 떨어져 있으면 d·(d/반경)² 만 떨어진 곳에 보인다 — 가운데일수록 세게 붙고, 반경 끝에서는 그대로.
+    static func magnet(_ raw: Double, radius: Double) -> Double {
+        let minute = raw.rounded()
+        guard minute >= 1 else { return raw }
+        let d = raw - minute
+        let ratio = abs(d) / radius
+        guard ratio < 1 else { return raw }
+        return minute + d * ratio * ratio
+    }
 
     @Published private(set) var isEditing = false
     @Published private(set) var isRunning = false
@@ -218,6 +232,7 @@ final class TimerEngine: ObservableObject {
         dragSpeed = 0
         ruler.isFine = false
         targetAtEdge = ruler.pos <= Self.minMinutes || ruler.pos >= Self.maxMinutes
+        rawDragTarget = ruler.pos
     }
 
     /// 끌기 배율: 천천히 끌면 0.6(정밀), 보통 1, 빠르면 최대 1.2
@@ -402,10 +417,14 @@ final class TimerEngine: ObservableObject {
         return ruler.pos
     }
 
+    /// 끄는 중 손가락이 가리키는 값(자석 적용 전)
+    private var rawDragTarget: Double = 0
+
     private func moveDragTarget(by d: Double) {
-        let proposed = targetPosition + d
-        let target = clamp(proposed)
-        if target != proposed {
+        let proposed = rawDragTarget + d
+        rawDragTarget = clamp(proposed)
+        let target = clamp(Self.magnet(rawDragTarget, radius: ruler.isFine ? Self.fineMagnetRadius : Self.magnetRadius))
+        if rawDragTarget != proposed {
             if !targetAtEdge { feedback.edge() }
             targetAtEdge = true
         } else if target > Self.minMinutes && target < Self.maxMinutes {

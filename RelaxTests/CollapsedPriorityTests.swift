@@ -152,6 +152,19 @@ final class TimerEngineTests: XCTestCase {
         engine.endDrag()
     }
 
+    /// 자석 스냅: 정각 분 가까이에선 분에 붙고, 반경 밖은 그대로.
+    func testMagnetSnap() {
+        let r = TimerEngine.magnetRadius
+        XCTAssertEqual(TimerEngine.magnet(10.03, radius: r), 10, accuracy: 0.002)
+        XCTAssertEqual(TimerEngine.magnet(9.97, radius: r), 10, accuracy: 0.002)
+        XCTAssertEqual(TimerEngine.magnet(10.5, radius: r), 10.5)
+        XCTAssertEqual(TimerEngine.magnet(10 + r, radius: r), 10 + r, accuracy: 0.0001)
+        // 초 단위로 반올림하면 정확히 10분
+        XCTAssertEqual(TimerEngine.seconds(atMinutes: TimerEngine.magnet(10.05, radius: r)), 600)
+        // 1분 아래(초 단위 구간)는 당기지 않는다
+        XCTAssertEqual(TimerEngine.magnet(0.4, radius: r), 0.4)
+    }
+
     func testSecondLabels() {
         XCTAssertEqual(TimerEngine.label(seconds: 1080), "18분")
         XCTAssertEqual(TimerEngine.label(seconds: 150), "2분 30초")
