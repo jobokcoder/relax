@@ -45,7 +45,7 @@ struct RulerView: View {
                 )
             }
 
-            RulerPin(seconds: pinSeconds, kickCount: ruler.kickCount)
+            RulerPin(seconds: pinSeconds)
                 .allowsHitTesting(false)
 
             RulerInput(engine: engine)
@@ -61,10 +61,12 @@ struct RulerView: View {
 }
 
 /// 가운데 고정 핀: 강조색 알약("18분", "2분 30초") + 흰 핀(3×58).
-/// 흰 핀은 움직이지 않고, 눈금을 지날 때마다 알약만 위로 4pt 튀었다가 0.11초에 돌아온다.
+/// 흰 핀은 움직이지 않는다. 숫자가 바뀌면 알약이 위로 4pt 떴다가 0.11초 뒤 내려온다.
+/// 빠르게 넘길 때는 내려오기 전에 다시 바뀌므로 떨지 않고 떠 있다가, 멈추면 내려온다.
 private struct RulerPin: View {
     let seconds: Int
-    let kickCount: Int
+    @State private var lift: CGFloat = 0
+    @State private var settle: Task<Void, Never>?
 
     var body: some View {
         VStack(spacing: 4) {
@@ -78,19 +80,27 @@ private struct RulerPin: View {
                 .frame(height: 24)
                 .background(Capsule().fill(Theme.accent))
                 .shadow(color: Theme.accent.opacity(0.8), radius: 8, y: 6)
-                .keyframeAnimator(initialValue: CGFloat(0), trigger: kickCount) { content, offset in
-                    content.offset(y: offset)
-                } keyframes: { _ in
-                    KeyframeTrack {
-                        MoveKeyframe(-4)
-                        LinearKeyframe(0, duration: 0.11)
-                    }
-                }
+                .fixedSize()
+                .offset(y: lift)
+                .onChange(of: seconds) { _, _ in hop() }
 
             RoundedRectangle(cornerRadius: 1.5)
                 .fill(.white)
                 .frame(width: 3, height: 58)
                 .shadow(color: .white.opacity(0.35), radius: 7)
+        }
+    }
+
+    private func hop() {
+        guard !Motion.reduceMotion else { return }
+        if lift == 0 {
+            withAnimation(.spring(response: 0.12, dampingFraction: 0.9)) { lift = -4 }
+        }
+        settle?.cancel()
+        settle = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 110_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.spring(response: 0.26, dampingFraction: 0.62)) { lift = 0 }
         }
     }
 }

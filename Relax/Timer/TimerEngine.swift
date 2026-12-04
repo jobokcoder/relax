@@ -10,8 +10,8 @@ final class RulerState: ObservableObject {
     /// 마우스만 올려 둔 위치(돋보기 초점). 없으면 핀이 초점.
     @Published var hoverX: CGFloat?
     @Published var isDragging = false
-    /// 눈금을 지날 때마다 1씩 늘어난다(핀 위 알약 튐 신호).
-    @Published var kickCount = 0
+    /// 끌기 · 관성 · 스냅 · 스크롤로 값이 움직이는 중
+    @Published var isMoving = false
 
     init(pos: Double) { self.pos = pos }
 }
@@ -21,6 +21,8 @@ final class RulerState: ObservableObject {
 /// 캔버스와 다른 점(사용자 요청):
 /// - 양 끝(1분 · 90분)은 고무줄 대신 진동과 함께 턱 멈춘다. 값이 범위 밖으로 나가지 않는다.
 /// - 천천히 맞추고 놓으면 초 단위로 남고, 휙 던지면 분 단위로 스냅한다.
+/// - 관성은 처음 속도를 낮추고 마찰을 줄여 더 오래 미끄러진다.
+///   미끄러지는 중에 같은 방향으로 다시 던지면 속도가 더해져 점점 빨라진다.
 @MainActor
 final class TimerEngine: ObservableObject {
     static let minMinutes = 1.0
@@ -30,6 +32,21 @@ final class TimerEngine: ObservableObject {
     static let secondsKey = "timerSeconds"
     /// 놓을 때 이보다 빠르면(분/프레임) 관성으로 굴러가 분 단위로 스냅한다.
     static let flingThreshold = 0.12
+
+    // 관성(미끄러짐) 조절값
+    /// 놓을 때 속도에 곱하는 기본 배율(캔버스는 1)
+    static let flingScale = 0.55
+    /// 빠르게 놓을수록 더 붙는 가속: 1 + min(flingBoostMax, |v|·flingBoostRate)
+    static let flingBoostMax = 0.8
+    static let flingBoostRate = 0.15
+    /// 매 프레임 남는 속도 비율(캔버스 0.955). 클수록 오래 미끄러진다.
+    static let flingFriction = 0.975
+    /// 이보다 느려지면 가장 가까운 분으로 스냅
+    static let flingStopSpeed = 0.03
+    /// 연달아 던져서 붙는 속도의 상한(분/프레임)
+    static let flingMaxSpeed = 2.5
+    /// 이 시간 안에 같은 방향으로 다시 던지면 남은 속도를 더한다(초)
+    static let flingCarryWindow = 0.6
 
     @Published private(set) var isEditing = false
     @Published private(set) var isRunning = false
@@ -63,7 +80,11 @@ final class TimerEngine: ObservableObject {
 
     /// 핀 위 알약이 가리키는 초
     var pinSeconds: Int {
-        if isEditing { return Self.seconds(atMinutes: ruler.pos) }
+        if isEditing {
+            // 움직이는 동안은 분만 보여 준다(글자 폭이 매 프레임 바뀌어 떨리지 않게).
+            if ruler.isMoving { return Int(ruler.pos.rounded()) * 60 }
+            return Self.seconds(atMinutes: ruler.pos)
+        }
         // 진행 중에는 분 단위(올림)로만 보여 준다.
         if isRunning { return max(0, Int((Double(remain) / 60).rounded(.up))) * 60 }
         return max(0, remain)
@@ -163,10 +184,21 @@ final class TimerEngine: ObservableObject {
     private var lastTime: CFTimeInterval = 0
     private var velocity: Double = 0
 
+    /// 미끄러지던 속도(다시 던지면 더해짐)
+    private var carryVelocity: Double = 0
+    private var carryTime: CFTimeInterval = 0
+
     func beginDrag(at x: CGFloat) {
+        if case let .fling(v) = physics {
+            carryVelocity = v
+            carryTime = CACurrentMediaTime()
+        } else {
+            carryVelocity = 0
+        }
         stopPhysics()
         edit()
         ruler.isDragging = true
+        ruler.isMoving = true
         lastX = x
         lastTime = CACurrentMediaTime()
         velocity = 0
@@ -202,15 +234,24 @@ final class TimerEngine: ObservableObject {
     private var wheelSnap: DispatchWorkItem?
     /// 이번 스크롤 제스처에 OS 관성(손가락을 튕김)이 있었는지
     private var scrollHadMomentum = false
+    /// 같은 방향으로 연달아 민 횟수(0~3). 많을수록 빨라진다.
+    private var scrollStreak = 0
+    private var scrollNewGesture = true
+    private var lastScrollDirection: Double = 0
+    private var lastScrollTime: CFTimeInterval = 0
 
     /// 트랙패드 두 손가락 스크롤 / 마우스 휠. 트랙패드 이벤트에는 OS 관성이 이미 들어 있다.
     func scroll(deltaX: CGFloat, deltaY: CGFloat, precise: Bool, phase: NSEvent.Phase = [], momentumPhase: NSEvent.Phase = []) {
-        if phase.contains(.began) { scrollHadMomentum = false }
+        if phase.contains(.began) {
+            scrollHadMomentum = false
+            scrollNewGesture = true
+        }
         if !momentumPhase.isEmpty { scrollHadMomentum = true }
         let raw = Double(abs(deltaX) > abs(deltaY) ? deltaX : deltaY)
         guard raw != 0 else { return }
         stopPhysics()
         edit()
+        ruler.isMoving = true
         // 브라우저 wheel delta 와 같은 방향이 되도록 부호를 뒤집는다.
         let d = -raw
         if !precise {
@@ -218,8 +259,19 @@ final class TimerEngine: ObservableObject {
             step(minutes: d > 0 ? 1 : -1)
             return
         }
-        let gain = 1 + min(2, abs(d) / 30)
-        setPos(ruler.pos + d * gain / Self.spacing / 2)
+        // 같은 방향으로 연달아 밀면(0.6초 안) 점점 빨라진다.
+        let now = CACurrentMediaTime()
+        let direction: Double = d > 0 ? 1 : -1
+        if scrollNewGesture {
+            let continues = direction == lastScrollDirection && now - lastScrollTime < Self.flingCarryWindow
+            scrollStreak = continues ? min(3, scrollStreak + 1) : 0
+            scrollNewGesture = false
+        }
+        lastScrollDirection = direction
+        lastScrollTime = now
+        let gain = 1 + min(0.8, abs(d) / 40)
+        let streakBoost = 1 + 0.35 * Double(scrollStreak)
+        setPos(ruler.pos + d * gain * streakBoost / Self.spacing / 2)
         wheelSnap?.cancel()
         let snap = DispatchWorkItem { [weak self] in
             guard let self else { return }
@@ -263,6 +315,7 @@ final class TimerEngine: ObservableObject {
         let s = min(Int(Self.maxMinutes) * 60, max(Int(Self.minMinutes) * 60, seconds))
         ruler.pos = Double(s) / 60
         isEditing = false
+        ruler.isMoving = false
         total = s
         remain = s
         UserDefaults.standard.set(s, forKey: Self.secondsKey)
@@ -285,7 +338,6 @@ final class TimerEngine: ObservableObject {
             isAtEdge = false
         }
         if p.rounded(.down) != ruler.pos.rounded(.down) {
-            ruler.kickCount &+= 1
             feedback.tick()
         }
         ruler.pos = p
@@ -353,13 +405,21 @@ final class TimerEngine: ObservableObject {
 
     /// 스프링 스냅: v = v·0.7 + 거리·0.15
     private func springTo(_ target: Double, start: Bool = false) {
+        ruler.isMoving = true
         physics = .spring(target: clamp(target), start: start, v: 0)
         startFrames()
     }
 
-    /// 놓은 뒤 관성: 처음 속도에 1 + min(2.5, |v|·0.35)를 곱해 가속, 매 프레임 0.955씩 감속
+    /// 놓은 뒤 관성. 미끄러지던 중 같은 방향으로 다시 던졌으면 남은 속도를 더한다.
     private func fling() {
-        let v = velocity * (1 + min(2.5, abs(velocity) * 0.35))
+        var v = velocity * Self.flingScale * (1 + min(Self.flingBoostMax, abs(velocity) * Self.flingBoostRate))
+        let sameDirection = carryVelocity != 0 && (carryVelocity > 0) == (v > 0)
+        if sameDirection && CACurrentMediaTime() - carryTime < Self.flingCarryWindow {
+            v += carryVelocity
+        }
+        carryVelocity = 0
+        v = max(-Self.flingMaxSpeed, min(Self.flingMaxSpeed, v))
+        ruler.isMoving = true
         physics = .fling(v: v)
         startFrames()
     }
@@ -419,8 +479,8 @@ final class TimerEngine: ObservableObject {
                 commit(seconds: Self.seconds(atMinutes: ruler.pos), start: false)
                 return
             }
-            let v = v0 * 0.955
-            if abs(v) < 0.05 {
+            let v = v0 * Self.flingFriction
+            if abs(v) < Self.flingStopSpeed {
                 springTo(ruler.pos.rounded())
                 return
             }
