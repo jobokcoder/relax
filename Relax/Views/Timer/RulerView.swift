@@ -5,7 +5,7 @@ import SwiftUI
 struct RulerView: View {
     @ObservedObject var ruler: RulerState
     let engine: TimerEngine
-    let pinMinutes: Int
+    let pinSeconds: Int
 
     var body: some View {
         let pos = ruler.pos
@@ -45,7 +45,7 @@ struct RulerView: View {
                 )
             }
 
-            RulerPin(minutes: pinMinutes, kickCount: ruler.kickCount)
+            RulerPin(seconds: pinSeconds, kickCount: ruler.kickCount)
                 .allowsHitTesting(false)
 
             RulerInput(engine: engine)
@@ -53,43 +53,44 @@ struct RulerView: View {
         .frame(height: 90)
         .accessibilityElement()
         .accessibilityLabel("타이머 시간(분)")
-        .accessibilityValue("\(pinMinutes)분")
+        .accessibilityValue(TimerEngine.label(seconds: pinSeconds))
         .accessibilityAdjustableAction { direction in
-            engine.step(direction == .increment ? 1 : -1)
+            engine.step(minutes: direction == .increment ? 1 : -1)
         }
     }
 }
 
-/// 가운데 고정 핀: 강조색 알약("18분") + 흰 핀(3×58). 눈금을 지날 때마다 위로 4pt 튀었다가 0.11초에 돌아온다.
+/// 가운데 고정 핀: 강조색 알약("18분", "2분 30초") + 흰 핀(3×58).
+/// 흰 핀은 움직이지 않고, 눈금을 지날 때마다 알약만 위로 4pt 튀었다가 0.11초에 돌아온다.
 private struct RulerPin: View {
-    let minutes: Int
+    let seconds: Int
     let kickCount: Int
 
     var body: some View {
         VStack(spacing: 4) {
-            Text("\(minutes)분")
+            Text(TimerEngine.label(seconds: seconds))
                 .font(.suit(13, .extrabold))
                 .monospacedDigit()
-                .contentTransition(.numericText(value: Double(minutes)))
-                .animation(.timingCurve(0.34, 1.35, 0.5, 1, duration: 0.5), value: minutes)
+                .contentTransition(.numericText(value: Double(seconds)))
+                .animation(.timingCurve(0.34, 1.35, 0.5, 1, duration: 0.5), value: seconds)
                 .foregroundStyle(.black)
                 .padding(.horizontal, 11)
                 .frame(height: 24)
                 .background(Capsule().fill(Theme.accent))
                 .shadow(color: Theme.accent.opacity(0.8), radius: 8, y: 6)
+                .keyframeAnimator(initialValue: CGFloat(0), trigger: kickCount) { content, offset in
+                    content.offset(y: offset)
+                } keyframes: { _ in
+                    KeyframeTrack {
+                        MoveKeyframe(-4)
+                        LinearKeyframe(0, duration: 0.11)
+                    }
+                }
 
             RoundedRectangle(cornerRadius: 1.5)
                 .fill(.white)
                 .frame(width: 3, height: 58)
                 .shadow(color: .white.opacity(0.35), radius: 7)
-        }
-        .keyframeAnimator(initialValue: CGFloat(0), trigger: kickCount) { content, offset in
-            content.offset(y: offset)
-        } keyframes: { _ in
-            KeyframeTrack {
-                MoveKeyframe(-4)
-                LinearKeyframe(0, duration: 0.11)
-            }
         }
     }
 }
@@ -160,15 +161,27 @@ final class RulerInputView: NSView {
         engine?.scroll(
             deltaX: event.scrollingDeltaX,
             deltaY: event.scrollingDeltaY,
-            precise: event.hasPreciseScrollingDeltas
+            precise: event.hasPreciseScrollingDeltas,
+            phase: event.phase,
+            momentumPhase: event.momentumPhase
         )
     }
 
     override func keyDown(with event: NSEvent) {
+        // ←→ 1분씩, ⌥←→ 1초씩
+        let fine = event.modifierFlags.contains(.option)
+        let delta: Int
         switch event.keyCode {
-        case 123, 125: engine?.step(-1) // ← ↓
-        case 124, 126: engine?.step(1) // → ↑
-        default: super.keyDown(with: event)
+        case 123, 125: delta = -1 // ← ↓
+        case 124, 126: delta = 1 // → ↑
+        default:
+            super.keyDown(with: event)
+            return
+        }
+        if fine {
+            engine?.step(seconds: delta)
+        } else {
+            engine?.step(minutes: delta)
         }
     }
 }

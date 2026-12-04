@@ -45,7 +45,7 @@ private struct TimerCard: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            RulerView(ruler: ruler, engine: engine, pinMinutes: engine.pinMinutes)
+            RulerView(ruler: ruler, engine: engine, pinSeconds: engine.pinSeconds)
             Spacer(minLength: 0)
             HStack(spacing: 0) {
                 BigTime(seconds: engine.displaySeconds)

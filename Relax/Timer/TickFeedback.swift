@@ -20,6 +20,11 @@ final class TickFeedback {
             sound.play()
         }
     }
+
+    /// 양 끝(1분 · 90분)에 닿았을 때 한 번 "턱"
+    func edge() {
+        NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+    }
 }
 
 /// 캔버스의 톡 소리: 삼각파 2100~2500Hz, 음량 0.05 에서 25ms 동안 지수 감쇠.

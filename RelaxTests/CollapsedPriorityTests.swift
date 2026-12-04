@@ -63,7 +63,8 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertTrue(engine.isRunning)
         XCTAssertEqual(engine.total, 300)
         XCTAssertEqual(engine.remain, 300)
-        XCTAssertEqual(engine.pinMinutes, 5)
+        XCTAssertEqual(engine.pinSeconds, 300)
+        XCTAssertEqual(engine.pinLabel, "5분")
         XCTAssertEqual(engine.collapsedTicksOn, 12)
         engine.toggle()
     }
@@ -82,5 +83,37 @@ final class TimerEngineTests: XCTestCase {
         let before = engine.ruler.pos
         engine.drag(to: 87)
         XCTAssertGreaterThan(engine.ruler.pos, before + 1)
+    }
+
+    /// 범위 밖으로 끌어도 1~90분 안에서 멈춘다(마이너스가 되지 않음).
+    func testDragStopsAtEnds() {
+        let engine = TimerEngine()
+        engine.beginDrag(at: 0)
+        for x in stride(from: 0, through: 4000, by: 40) { engine.drag(to: CGFloat(x)) }
+        XCTAssertEqual(engine.ruler.pos, TimerEngine.minMinutes)
+        XCTAssertEqual(engine.pinSeconds, 60)
+        for x in stride(from: 4000, through: -4000, by: -40) { engine.drag(to: CGFloat(x)) }
+        XCTAssertEqual(engine.ruler.pos, TimerEngine.maxMinutes)
+        XCTAssertEqual(engine.pinSeconds, 5400)
+    }
+
+    /// 끝 쪽으로 세게 던져도 관성이 끝에서 턱 멈추고 범위 안 값으로 확정된다.
+    func testFlingStopsAtEdge() async throws {
+        let engine = TimerEngine()
+        engine.beginDrag(at: 0)
+        // 오른쪽으로 빠르게 → 값이 작아지는 쪽(1분 끝)으로 던짐
+        for i in 1...6 { engine.drag(to: CGFloat(i * 60)) }
+        engine.endDrag()
+        try await Task.sleep(nanoseconds: 3_000_000_000)
+        XCTAssertFalse(engine.isEditing)
+        XCTAssertGreaterThanOrEqual(engine.ruler.pos, TimerEngine.minMinutes)
+        XCTAssertGreaterThanOrEqual(engine.total, 60)
+        XCTAssertLessThanOrEqual(engine.total, 5400)
+    }
+
+    func testSecondLabels() {
+        XCTAssertEqual(TimerEngine.label(seconds: 1080), "18분")
+        XCTAssertEqual(TimerEngine.label(seconds: 150), "2분 30초")
+        XCTAssertEqual(TimerEngine.seconds(atMinutes: 2.5), 150)
     }
 }

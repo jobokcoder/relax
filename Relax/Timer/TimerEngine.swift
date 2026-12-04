@@ -5,7 +5,7 @@ import QuartzCore
 /// 눈금자 화면 상태. 끄는 동안 매 프레임 바뀌므로 타이머 상태와 따로 둔다.
 @MainActor
 final class RulerState: ObservableObject {
-    /// 핀이 가리키는 값(분, 소수). 0 ~ 90
+    /// 핀이 가리키는 값(분, 소수). 1 ~ 90 밖으로 나가지 않는다.
     @Published var pos: Double
     /// 마우스만 올려 둔 위치(돋보기 초점). 없으면 핀이 초점.
     @Published var hoverX: CGFloat?
@@ -16,18 +16,26 @@ final class RulerState: ObservableObject {
     init(pos: Double) { self.pos = pos }
 }
 
-/// 타이머 상태와 눈금자 물리(끌기 · 관성 · 스냅 · 휠). 수치는 캔버스 Timer.dc.html 을 그대로 옮겼다.
+/// 타이머 상태와 눈금자 물리(끌기 · 관성 · 스냅 · 휠). 수치는 캔버스 Timer.dc.html 을 따른다.
+///
+/// 캔버스와 다른 점(사용자 요청):
+/// - 양 끝(1분 · 90분)은 고무줄 대신 진동과 함께 턱 멈춘다. 값이 범위 밖으로 나가지 않는다.
+/// - 천천히 맞추고 놓으면 초 단위로 남고, 휙 던지면 분 단위로 스냅한다.
 @MainActor
 final class TimerEngine: ObservableObject {
     static let minMinutes = 1.0
     static let maxMinutes = 90.0
     /// 눈금 간격(pt). 1분에 하나.
     static let spacing = 13.0
-    static let minutesKey = "timerMinutes"
+    static let secondsKey = "timerSeconds"
+    /// 놓을 때 이보다 빠르면(분/프레임) 관성으로 굴러가 분 단위로 스냅한다.
+    static let flingThreshold = 0.12
 
     @Published private(set) var isEditing = false
     @Published private(set) var isRunning = false
+    /// 고른 시간(초)
     @Published private(set) var total: Int
+    /// 남은 시간(초)
     @Published private(set) var remain: Int
     /// 타이머가 끝나고 아직 누르지 않음 → 접힌 노치 "끝" 이름표
     @Published private(set) var doneAlert = false
@@ -36,11 +44,11 @@ final class TimerEngine: ObservableObject {
     private let feedback = TickFeedback()
 
     init() {
-        let saved = UserDefaults.standard.integer(forKey: Self.minutesKey)
-        let minutes = (1...90).contains(saved) ? saved : 25
-        total = minutes * 60
-        remain = minutes * 60
-        ruler = RulerState(pos: Double(minutes))
+        let saved = UserDefaults.standard.integer(forKey: Self.secondsKey)
+        let seconds = (60...5400).contains(saved) ? saved : 25 * 60
+        total = seconds
+        remain = seconds
+        ruler = RulerState(pos: Double(seconds) / 60)
     }
 
     // MARK: 화면에 보일 값
@@ -53,14 +61,20 @@ final class TimerEngine: ObservableObject {
         return isRunning ? "집중 중" : "준비"
     }
 
-    /// 핀 위 알약 숫자(분)
-    var pinMinutes: Int {
-        isEditing ? Int(ruler.pos.rounded()) : max(0, Int((Double(remain) / 60).rounded(.up)))
+    /// 핀 위 알약이 가리키는 초
+    var pinSeconds: Int {
+        if isEditing { return Self.seconds(atMinutes: ruler.pos) }
+        // 진행 중에는 분 단위(올림)로만 보여 준다.
+        if isRunning { return max(0, Int((Double(remain) / 60).rounded(.up))) * 60 }
+        return max(0, remain)
     }
+
+    /// 핀 위 알약 글자: "18분" 또는 "2분 30초"
+    var pinLabel: String { Self.label(seconds: pinSeconds) }
 
     /// 큰 남은 시간(초)
     var displaySeconds: Int {
-        isEditing ? Int(ruler.pos.rounded()) * 60 : remain
+        isEditing ? Self.seconds(atMinutes: ruler.pos) : remain
     }
 
     /// 접힌 노치 눈금 12개 중 켜진 수
@@ -69,13 +83,22 @@ final class TimerEngine: ObservableObject {
         return Int((Double(remain) / Double(total) * 12).rounded())
     }
 
+    static func label(seconds: Int) -> String {
+        let m = seconds / 60, s = seconds % 60
+        return s == 0 ? "\(m)분" : "\(m)분 \(s)초"
+    }
+
+    static func seconds(atMinutes minutes: Double) -> Int {
+        Int((minutes * 60).rounded())
+    }
+
     // MARK: 버튼
 
     /// 가운데 원 버튼: 진행 중이면 정지, 멈춘 상태면 시작
     func toggle() {
         if isDone { restartSameTime(); return }
         if isEditing {
-            commit(minutes: Int(ruler.pos.rounded()), start: true)
+            commit(seconds: Self.seconds(atMinutes: ruler.pos), start: true)
             return
         }
         setRunning(!isRunning)
@@ -87,10 +110,19 @@ final class TimerEngine: ObservableObject {
         springTo(Double(minutes), start: true)
     }
 
-    /// ←→ 키로 1분씩
-    func step(_ delta: Int) {
+    /// ←→ 키로 1분씩(초가 있으면 먼저 가까운 분으로)
+    func step(minutes delta: Int) {
         edit()
-        springTo(ruler.pos.rounded() + Double(delta))
+        let current = ruler.pos
+        let target = delta > 0 ? (current + 0.001).rounded(.down) + 1 : (current - 0.001).rounded(.up) - 1
+        springTo(target)
+    }
+
+    /// ⌥←→ 키로 1초씩
+    func step(seconds delta: Int) {
+        edit()
+        let current = Self.seconds(atMinutes: ruler.pos)
+        springTo(Double(current + delta) / 60)
     }
 
     // 끝 화면 버튼
@@ -148,10 +180,7 @@ final class TimerEngine: ObservableObject {
         let dtMs = max(1, (now - lastTime) * 1000)
         let gain = 1 + min(2, abs(dx) / 14)
         let d = -dx * gain / Self.spacing
-        var p = ruler.pos + d
-        // 양 끝은 고무줄처럼 버틴다(0.3배만 반영)
-        if p < Self.minMinutes || p > Self.maxMinutes { p = ruler.pos + d * 0.3 }
-        setPos(p)
+        setPos(ruler.pos + d)
         // 속도를 부드럽게 추적: v = 0.6·현재 + 0.4·이전 (단위: 16ms 한 프레임당 분)
         velocity = 0.6 * (d / dtMs * 16) + 0.4 * velocity
         lastX = x
@@ -162,13 +191,22 @@ final class TimerEngine: ObservableObject {
         guard ruler.isDragging else { return }
         ruler.isDragging = false
         if (CACurrentMediaTime() - lastTime) * 1000 > 80 { velocity = 0 }
-        fling()
+        if abs(velocity) < Self.flingThreshold {
+            // 천천히 맞추고 놓음 → 초 단위로 그 자리에
+            snapToSecond()
+        } else {
+            fling()
+        }
     }
 
     private var wheelSnap: DispatchWorkItem?
+    /// 이번 스크롤 제스처에 OS 관성(손가락을 튕김)이 있었는지
+    private var scrollHadMomentum = false
 
     /// 트랙패드 두 손가락 스크롤 / 마우스 휠. 트랙패드 이벤트에는 OS 관성이 이미 들어 있다.
-    func scroll(deltaX: CGFloat, deltaY: CGFloat, precise: Bool) {
+    func scroll(deltaX: CGFloat, deltaY: CGFloat, precise: Bool, phase: NSEvent.Phase = [], momentumPhase: NSEvent.Phase = []) {
+        if phase.contains(.began) { scrollHadMomentum = false }
+        if !momentumPhase.isEmpty { scrollHadMomentum = true }
         let raw = Double(abs(deltaX) > abs(deltaY) ? deltaX : deltaY)
         guard raw != 0 else { return }
         stopPhysics()
@@ -177,20 +215,27 @@ final class TimerEngine: ObservableObject {
         let d = -raw
         if !precise {
             // 마우스 휠 한 칸 = 1분
-            springTo(ruler.pos.rounded() + (d > 0 ? 1 : -1))
+            step(minutes: d > 0 ? 1 : -1)
             return
         }
         let gain = 1 + min(2, abs(d) / 30)
-        setPos(clamp(ruler.pos + d * gain / Self.spacing / 2))
+        setPos(ruler.pos + d * gain / Self.spacing / 2)
         wheelSnap?.cancel()
         let snap = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            self.springTo(self.ruler.pos.rounded())
+            // 튕겨서 굴렸으면 분 단위, 손가락으로 천천히 맞췄으면 초 단위
+            if self.scrollHadMomentum {
+                self.springTo(self.ruler.pos.rounded())
+            } else {
+                self.snapToSecond()
+            }
         }
         wheelSnap = snap
-        // 이벤트가 0.13초 끊기면 가장 가까운 분으로 스냅
+        // 이벤트가 0.13초 끊기면 스냅
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.13, execute: snap)
     }
+
+    // MARK: 상태 전환
 
     #if DEBUG
     /// 화면 확인용: 몇 초짜리 타이머를 바로 시작한다.
@@ -205,8 +250,6 @@ final class TimerEngine: ObservableObject {
     }
     #endif
 
-    // MARK: 상태 전환
-
     /// 눈금자를 만지면: 진행 중이었으면 일시정지하고 새 값을 고르는 상태로
     private func edit() {
         doneAlert = false
@@ -215,24 +258,41 @@ final class TimerEngine: ObservableObject {
         setRunning(false)
     }
 
-    private func commit(minutes: Int, start: Bool) {
+    private func commit(seconds: Int, start: Bool) {
         stopPhysics()
-        let m = Int(clamp(Double(minutes)))
-        ruler.pos = Double(m)
+        let s = min(Int(Self.maxMinutes) * 60, max(Int(Self.minMinutes) * 60, seconds))
+        ruler.pos = Double(s) / 60
         isEditing = false
-        total = m * 60
-        remain = m * 60
-        UserDefaults.standard.set(m, forKey: Self.minutesKey)
+        total = s
+        remain = s
+        UserDefaults.standard.set(s, forKey: Self.secondsKey)
         setRunning(start)
     }
 
-    private func setPos(_ p: Double) {
+    private func snapToSecond() {
+        springTo(Double(Self.seconds(atMinutes: ruler.pos)) / 60)
+    }
+
+    /// 값을 옮긴다. 범위(1~90분) 밖으로는 나가지 않고, 끝에 닿으면 진동으로 턱.
+    @discardableResult
+    private func setPos(_ proposed: Double) -> Bool {
+        let p = clamp(proposed)
+        let hitEdge = p != proposed
+        if hitEdge {
+            if !isAtEdge { feedback.edge() }
+            isAtEdge = true
+        } else if p > Self.minMinutes && p < Self.maxMinutes {
+            isAtEdge = false
+        }
         if p.rounded(.down) != ruler.pos.rounded(.down) {
             ruler.kickCount &+= 1
             feedback.tick()
         }
         ruler.pos = p
+        return hitEdge
     }
+
+    private var isAtEdge = false
 
     private func clamp(_ m: Double) -> Double {
         min(Self.maxMinutes, max(Self.minMinutes, m))
@@ -291,7 +351,7 @@ final class TimerEngine: ObservableObject {
     private var accumulator: Double = 0
     private let frameStep = 1.0 / 60.0
 
-    /// 가장 가까운 분으로 스프링 스냅: v = v·0.7 + 거리·0.15
+    /// 스프링 스냅: v = v·0.7 + 거리·0.15
     private func springTo(_ target: Double, start: Bool = false) {
         physics = .spring(target: clamp(target), start: start, v: 0)
         startFrames()
@@ -347,27 +407,24 @@ final class TimerEngine: ObservableObject {
             let v = v0 * 0.7 + d * 0.15
             if abs(d) < 0.004 && abs(v) < 0.004 {
                 physics = .idle
-                commit(minutes: Int(target), start: start)
+                commit(seconds: Self.seconds(atMinutes: target), start: start)
                 return
             }
             physics = .spring(target: target, start: start, v: v)
             setPos(ruler.pos + v)
         case let .fling(v0):
-            var v = v0
-            var p = ruler.pos + v
-            v *= 0.955
-            // 양 끝: 관성 중에는 속도를 반으로
-            if p < Self.minMinutes || p > Self.maxMinutes {
-                v *= 0.5
-                p = ruler.pos + (p - ruler.pos) * 0.4
+            // 양 끝에 닿으면 미끄러지지 않고 그 눈금에서 턱 멈춘다.
+            if setPos(ruler.pos + v0) {
+                physics = .idle
+                commit(seconds: Self.seconds(atMinutes: ruler.pos), start: false)
+                return
             }
+            let v = v0 * 0.955
             if abs(v) < 0.05 {
-                setPos(p)
-                springTo(p.rounded())
+                springTo(ruler.pos.rounded())
                 return
             }
             physics = .fling(v: v)
-            setPos(p)
         }
     }
 }
