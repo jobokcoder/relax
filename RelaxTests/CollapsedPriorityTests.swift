@@ -79,10 +79,10 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertTrue(engine.isEditing)
         XCTAssertEqual(engine.statusTag, "고르는 중")
 
-        // 왼쪽으로 13pt 끌면 값이 커진다(gain 포함 1분 이상)
+        // 왼쪽으로 60pt 끌면 값이 1분 넘게 커진다
         let before = engine.ruler.pos
-        engine.drag(to: 87)
-        XCTAssertGreaterThan(engine.ruler.pos, before + 1)
+        engine.drag(to: 40)
+        XCTAssertGreaterThan(engine.targetPosition, before + 1)
     }
 
     /// 범위 밖으로 끌어도 1초~30분 안에서 멈춘다(마이너스가 되지 않음).
@@ -90,12 +90,9 @@ final class TimerEngineTests: XCTestCase {
         let engine = TimerEngine()
         engine.beginDrag(at: 0)
         for x in stride(from: 0, through: 4000, by: 40) { engine.drag(to: CGFloat(x)) }
-        XCTAssertEqual(engine.ruler.pos, TimerEngine.minMinutes)
-        XCTAssertEqual(engine.pinSeconds, 1)
-        XCTAssertEqual(engine.displaySeconds, 1)
+        XCTAssertEqual(engine.targetPosition, TimerEngine.minMinutes)
         for x in stride(from: 4000, through: -4000, by: -40) { engine.drag(to: CGFloat(x)) }
-        XCTAssertEqual(engine.ruler.pos, TimerEngine.maxMinutes)
-        XCTAssertEqual(engine.pinSeconds, TimerEngine.maxSeconds)
+        XCTAssertEqual(engine.targetPosition, TimerEngine.maxMinutes)
     }
 
     /// 끝 쪽으로 세게 던져도 관성이 끝에서 턱 멈추고 범위 안 값으로 확정된다.
@@ -119,17 +116,40 @@ final class TimerEngineTests: XCTestCase {
         engine.beginDrag(at: 100, time: 0)
         // 초당 20pt 로 10pt 끌기
         for i in 1...10 { engine.drag(to: CGFloat(100 - i), time: Double(i) * 0.05) }
-        let movedSeconds = (engine.ruler.pos - start) * 60
+        let movedSeconds = (engine.targetPosition - start) * 60
         XCTAssertGreaterThan(movedSeconds, 6)
         XCTAssertLessThan(movedSeconds, 20)
         XCTAssertTrue(engine.ruler.isFine)
     }
 
-    /// 빠르게 끌면 배율이 커지고, 상한(2.5)을 넘지 않는다.
+    /// 빠르게 끌면 배율이 커지고, 상한을 넘지 않는다.
     func testDragGainCurve() {
         XCTAssertEqual(TimerEngine.dragGain(speed: 10), TimerEngine.fineGain)
         XCTAssertEqual(TimerEngine.dragGain(speed: TimerEngine.normalSpeed), 1, accuracy: 0.0001)
         XCTAssertEqual(TimerEngine.dragGain(speed: 100_000), TimerEngine.maxDragGain)
+    }
+
+    /// 200pt 를 보통 속도로 끌면 5분 안팎만 움직인다(차분하게).
+    func testTwoHundredPointsIsAboutFiveMinutes() {
+        let engine = TimerEngine()
+        engine.beginDrag(at: 400, time: 0)
+        // 초당 250pt 로 200pt
+        for i in 1...40 { engine.drag(to: CGFloat(400 - i * 5), time: Double(i) * 0.02) }
+        let moved = abs(engine.targetPosition - Double(engine.total) / 60)
+        XCTAssertLessThan(moved, 6.5)
+        XCTAssertGreaterThan(moved, 3)
+    }
+
+    /// 끄는 동안 눈금자는 손가락 자리로 순간이동하지 않고 짧게 따라와 도착한다.
+    func testDragFollowsSmoothly() async throws {
+        let engine = TimerEngine()
+        engine.beginDrag(at: 400)
+        engine.drag(to: 320)
+        let target = engine.targetPosition
+        XCTAssertNotEqual(engine.ruler.pos, target)
+        try await Task.sleep(nanoseconds: 800_000_000)
+        XCTAssertEqual(engine.ruler.pos, target, accuracy: 0.001)
+        engine.endDrag()
     }
 
     func testSecondLabels() {

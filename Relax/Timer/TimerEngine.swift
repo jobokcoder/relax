@@ -31,21 +31,21 @@ final class TimerEngine: ObservableObject {
     static let maxSeconds = 30 * 60
     static let minMinutes = Double(minSeconds) / 60
     static let maxMinutes = Double(maxSeconds) / 60
-    /// 눈금 간격(pt). 1분에 하나. 캔버스는 13, 30분 범위를 길게 늘어뜨리려고 2배로(사용자 요청).
-    static let spacing = 26.0
+    /// 눈금 간격(pt). 1분에 하나. 캔버스는 13, 30분 범위를 길게 늘어뜨리고 차분하게 움직이도록 40(사용자 요청).
+    static let spacing = 40.0
     static let secondsKey = "timerSeconds"
-    /// 놓을 때 손가락 속도가 이보다 빠르면(분/프레임, 1분=26pt) 관성으로 굴러가 분 단위로 스냅한다.
-    /// 0.05 ≈ 초당 80pt
-    static let flingThreshold = 0.05
+    /// 놓을 때 손가락 속도가 이보다 빠르면(분/프레임, 1분=40pt) 관성으로 굴러가 분 단위로 스냅한다.
+    /// 0.033 ≈ 초당 80pt
+    static let flingThreshold = 0.033
 
     // 끌기 감도 (손가락 속도 pt/초 → 배율)
-    /// 이보다 천천히 끌면 정밀 모드(1pt ≈ 1.2초)
+    /// 이보다 천천히 끌면 정밀 모드(1pt ≈ 0.9초)
     static let fineSpeed = 60.0
-    static let fineGain = 0.5
-    /// 이 속도에서 배율 1(1pt ≈ 2.3초)
+    static let fineGain = 0.6
+    /// 이 속도에서 배율 1(1pt ≈ 1.5초, 200pt ≈ 5분)
     static let normalSpeed = 250.0
-    /// 빠르게 끌 때 최대 배율
-    static let maxDragGain = 2.5
+    /// 빠르게 끌 때 최대 배율(거의 가속하지 않음 — 차분하게)
+    static let maxDragGain = 1.2
 
     // 관성(미끄러짐) 조절값 — 관성은 끌기 배율과 상관없이 손가락의 실제 속도로만 계산한다.
     /// 놓을 때 손가락 속도에 곱하는 배율
@@ -53,9 +53,9 @@ final class TimerEngine: ObservableObject {
     /// 매 프레임 남는 속도 비율(캔버스 0.955). 클수록 오래 미끄러진다.
     static let flingFriction = 0.975
     /// 이보다 느려지면 가장 가까운 분으로 스냅
-    static let flingStopSpeed = 0.02
+    static let flingStopSpeed = 0.015
     /// 관성 최고 속도(분/프레임). 연달아 던져도 이 이상은 안 빨라진다.
-    static let flingMaxSpeed = 1.0
+    static let flingMaxSpeed = 0.6
     /// 이 시간 안에 같은 방향으로 다시 던지면 남은 속도를 더한다(초)
     static let flingCarryWindow = 0.6
     /// 트랙패드로 튕겼을 때 OS 가 이어 보내는 관성 스크롤에 곱하는 배율
@@ -217,9 +217,10 @@ final class TimerEngine: ObservableObject {
         velocity = 0
         dragSpeed = 0
         ruler.isFine = false
+        targetAtEdge = ruler.pos <= Self.minMinutes || ruler.pos >= Self.maxMinutes
     }
 
-    /// 끌기 배율: 천천히 끌면 0.5(정밀), 보통 1, 빠르면 최대 2.5
+    /// 끌기 배율: 천천히 끌면 0.6(정밀), 보통 1, 빠르면 최대 1.2
     static func dragGain(speed: Double) -> Double {
         if speed <= fineSpeed { return fineGain }
         if speed <= normalSpeed {
@@ -228,12 +229,13 @@ final class TimerEngine: ObservableObject {
         return min(maxDragGain, 1 + (speed - normalSpeed) / 500)
     }
 
-    /// 손가락이 움직인 만큼 값이 바뀐다: 변화 = −dx·배율/13
+    /// 손가락이 움직인 만큼 값이 바뀐다: 변화 = −dx·배율/40. 눈금자는 그 자리를 짧게 따라온다.
     func drag(to x: CGFloat, time: CFTimeInterval = CACurrentMediaTime()) {
         guard ruler.isDragging else { return }
         let dx = Double(x - lastX)
         let dt = max(0.001, time - lastTime)
-        dragSpeed = 0.5 * (abs(dx) / dt) + 0.5 * dragSpeed
+        // 속도는 천천히 따라가게(들쭉날쭉한 배율 변화 방지)
+        dragSpeed = 0.3 * (abs(dx) / dt) + 0.7 * dragSpeed
         // 정밀 모드 표시(알약에 초까지). 들락날락하지 않게 두 경계를 둔다.
         if dragSpeed < Self.fineSpeed * 2 {
             if !ruler.isFine { ruler.isFine = true }
@@ -241,7 +243,7 @@ final class TimerEngine: ObservableObject {
             ruler.isFine = false
         }
         let d = -dx * Self.dragGain(speed: dragSpeed) / Self.spacing
-        setPos(ruler.pos + d)
+        moveDragTarget(by: d)
         // 관성용 속도는 배율 없이 손가락 속도로만: v = 0.6·현재 + 0.4·이전 (분/16ms)
         let fingerV = -dx / Self.spacing / (dt * 1000) * 16
         velocity = 0.6 * fingerV + 0.4 * velocity
@@ -255,8 +257,8 @@ final class TimerEngine: ObservableObject {
         ruler.isFine = false
         if (time - lastTime) * 1000 > 80 { velocity = 0 }
         if abs(velocity) < Self.flingThreshold {
-            // 천천히 맞추고 놓음 → 초 단위로 그 자리에
-            snapToSecond()
+            // 천천히 맞추고 놓음 → 손가락이 가리키던 초로 부드럽게
+            springTo(Double(Self.seconds(atMinutes: targetPosition)) / 60)
         } else {
             fling()
         }
@@ -300,7 +302,7 @@ final class TimerEngine: ObservableObject {
         }
         lastScrollDirection = direction
         lastScrollTime = now
-        let streakBoost = 1 + 0.35 * Double(scrollStreak)
+        let streakBoost = 1 + 0.2 * Double(scrollStreak)
         let delta: Double
         if !momentumPhase.isEmpty {
             // 튕긴 뒤 OS 가 이어 보내는 관성: 느리게
@@ -308,7 +310,7 @@ final class TimerEngine: ObservableObject {
         } else {
             // 손가락으로 미는 중: 천천히 밀면 정밀, 빠르면 보통
             let size = abs(d)
-            let gain = size <= 2 ? 0.8 : size <= 8 ? 0.8 + 0.2 * (size - 2) / 6 : 1 + min(0.8, (size - 8) / 40)
+            let gain = size <= 2 ? 0.8 : size <= 8 ? 0.8 + 0.2 * (size - 2) / 6 : 1 + min(0.2, (size - 8) / 60)
             ruler.isFine = size <= 3
             delta = d * gain * streakBoost
         }
@@ -392,6 +394,27 @@ final class TimerEngine: ObservableObject {
     }
 
     private var isAtEdge = false
+    private var targetAtEdge = false
+
+    /// 끄는 동안 눈금자가 가야 할 자리. 화면의 눈금자는 이 자리를 짧게(0.1초 남짓) 따라온다.
+    var targetPosition: Double {
+        if case let .follow(target) = physics { return target }
+        return ruler.pos
+    }
+
+    private func moveDragTarget(by d: Double) {
+        let proposed = targetPosition + d
+        let target = clamp(proposed)
+        if target != proposed {
+            if !targetAtEdge { feedback.edge() }
+            targetAtEdge = true
+        } else if target > Self.minMinutes && target < Self.maxMinutes {
+            targetAtEdge = false
+        }
+        isAtEdge = targetAtEdge
+        physics = .follow(target: target)
+        startFrames()
+    }
 
     private func clamp(_ m: Double) -> Double {
         min(Self.maxMinutes, max(Self.minMinutes, m))
@@ -442,6 +465,8 @@ final class TimerEngine: ObservableObject {
         case idle
         case spring(target: Double, start: Bool, v: Double)
         case fling(v: Double)
+        /// 끄는 중: 매 프레임 남은 거리의 25%씩 다가간다(0.1초 남짓이면 거의 도착).
+        case follow(target: Double)
     }
 
     private var physics: Physics = .idle
@@ -532,6 +557,15 @@ final class TimerEngine: ObservableObject {
                 return
             }
             physics = .fling(v: v)
+        case let .follow(target):
+            let d = target - ruler.pos
+            if abs(d) < 0.002 {
+                setPos(target)
+                // 다 따라왔으면 프레임을 쉰다. 다시 끌면 다시 돈다.
+                physics = .idle
+                return
+            }
+            setPos(ruler.pos + d * 0.25)
         }
     }
 }
