@@ -112,6 +112,26 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertLessThanOrEqual(engine.total, 5400)
     }
 
+    /// 천천히 끌면 1pt 에 1초 안팎으로 움직인다(정밀 모드).
+    func testSlowDragIsFine() {
+        let engine = TimerEngine()
+        let start = engine.ruler.pos
+        engine.beginDrag(at: 100, time: 0)
+        // 초당 20pt 로 10pt 끌기
+        for i in 1...10 { engine.drag(to: CGFloat(100 - i), time: Double(i) * 0.05) }
+        let movedSeconds = (engine.ruler.pos - start) * 60
+        XCTAssertGreaterThan(movedSeconds, 3)
+        XCTAssertLessThan(movedSeconds, 12)
+        XCTAssertTrue(engine.ruler.isFine)
+    }
+
+    /// 빠르게 끌면 배율이 커지고, 상한(2.5)을 넘지 않는다.
+    func testDragGainCurve() {
+        XCTAssertEqual(TimerEngine.dragGain(speed: 10), TimerEngine.fineGain)
+        XCTAssertEqual(TimerEngine.dragGain(speed: TimerEngine.normalSpeed), 1, accuracy: 0.0001)
+        XCTAssertEqual(TimerEngine.dragGain(speed: 100_000), TimerEngine.maxDragGain)
+    }
+
     func testSecondLabels() {
         XCTAssertEqual(TimerEngine.label(seconds: 1080), "18분")
         XCTAssertEqual(TimerEngine.label(seconds: 150), "2분 30초")

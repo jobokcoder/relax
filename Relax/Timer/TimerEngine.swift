@@ -10,6 +10,8 @@ final class RulerState: ObservableObject {
     @Published var isDragging = false
     /// 끌기 · 관성 · 스냅 · 스크롤로 값이 움직이는 중
     @Published var isMoving = false
+    /// 천천히 맞추는 정밀 모드(알약에 초까지 보여 줌)
+    @Published var isFine = false
 
     init(pos: Double) { self.pos = pos }
 }
@@ -32,23 +34,32 @@ final class TimerEngine: ObservableObject {
     /// 눈금 간격(pt). 1분에 하나.
     static let spacing = 13.0
     static let secondsKey = "timerSeconds"
-    /// 놓을 때 이보다 빠르면(분/프레임) 관성으로 굴러가 분 단위로 스냅한다.
-    static let flingThreshold = 0.12
+    /// 놓을 때 손가락 속도가 이보다 빠르면(분/프레임, 1분=13pt) 관성으로 굴러가 분 단위로 스냅한다.
+    /// 0.1 ≈ 초당 80pt
+    static let flingThreshold = 0.1
 
-    // 관성(미끄러짐) 조절값
-    /// 놓을 때 속도에 곱하는 기본 배율(캔버스는 1)
-    static let flingScale = 0.55
-    /// 빠르게 놓을수록 더 붙는 가속: 1 + min(flingBoostMax, |v|·flingBoostRate)
-    static let flingBoostMax = 0.8
-    static let flingBoostRate = 0.15
+    // 끌기 감도 (손가락 속도 pt/초 → 배율)
+    /// 이보다 천천히 끌면 정밀 모드(1pt ≈ 0.7초)
+    static let fineSpeed = 60.0
+    static let fineGain = 0.15
+    /// 이 속도에서 배율 1(1pt ≈ 4.6초)
+    static let normalSpeed = 250.0
+    /// 빠르게 끌 때 최대 배율
+    static let maxDragGain = 2.5
+
+    // 관성(미끄러짐) 조절값 — 관성은 끌기 배율과 상관없이 손가락의 실제 속도로만 계산한다.
+    /// 놓을 때 손가락 속도에 곱하는 배율
+    static let flingScale = 0.35
     /// 매 프레임 남는 속도 비율(캔버스 0.955). 클수록 오래 미끄러진다.
     static let flingFriction = 0.975
     /// 이보다 느려지면 가장 가까운 분으로 스냅
     static let flingStopSpeed = 0.03
-    /// 연달아 던져서 붙는 속도의 상한(분/프레임)
-    static let flingMaxSpeed = 2.5
+    /// 관성 최고 속도(분/프레임). 연달아 던져도 이 이상은 안 빨라진다.
+    static let flingMaxSpeed = 1.0
     /// 이 시간 안에 같은 방향으로 다시 던지면 남은 속도를 더한다(초)
     static let flingCarryWindow = 0.6
+    /// 트랙패드로 튕겼을 때 OS 가 이어 보내는 관성 스크롤에 곱하는 배율
+    static let scrollMomentumScale = 0.35
 
     @Published private(set) var isEditing = false
     @Published private(set) var isRunning = false
@@ -83,9 +94,9 @@ final class TimerEngine: ObservableObject {
     /// 핀 위 알약이 가리키는 초
     var pinSeconds: Int {
         if isEditing {
-            // 움직이는 동안은 분만 보여 준다(글자 폭이 매 프레임 바뀌어 떨리지 않게).
-            // 1분 아래에서는 초로 보여 준다.
-            if ruler.isMoving && ruler.pos >= 1 { return Int(ruler.pos.rounded()) * 60 }
+            // 빠르게 움직이는 동안은 분만 보여 준다(글자 폭이 매 프레임 바뀌어 떨리지 않게).
+            // 천천히 맞추는 정밀 모드와 1분 아래에서는 초까지 보여 준다.
+            if ruler.isMoving && !ruler.isFine && ruler.pos >= 1 { return Int(ruler.pos.rounded()) * 60 }
             return Self.seconds(atMinutes: ruler.pos)
         }
         // 진행 중에는 분 단위(올림)로만 보여 준다. 1분 아래는 초로.
@@ -183,15 +194,17 @@ final class TimerEngine: ObservableObject {
     private var lastX: CGFloat = 0
     private var lastTime: CFTimeInterval = 0
     private var velocity: Double = 0
+    /// 부드럽게 만든 손가락 속도(pt/초)
+    private var dragSpeed: Double = 0
 
     /// 미끄러지던 속도(다시 던지면 더해짐)
     private var carryVelocity: Double = 0
     private var carryTime: CFTimeInterval = 0
 
-    func beginDrag(at x: CGFloat) {
+    func beginDrag(at x: CGFloat, time: CFTimeInterval = CACurrentMediaTime()) {
         if case let .fling(v) = physics {
             carryVelocity = v
-            carryTime = CACurrentMediaTime()
+            carryTime = time
         } else {
             carryVelocity = 0
         }
@@ -200,29 +213,47 @@ final class TimerEngine: ObservableObject {
         ruler.isDragging = true
         ruler.isMoving = true
         lastX = x
-        lastTime = CACurrentMediaTime()
+        lastTime = time
         velocity = 0
+        dragSpeed = 0
+        ruler.isFine = false
     }
 
-    /// 손가락이 움직인 만큼 값이 바뀐다: 변화 = −dx·gain/13, gain = 1 + min(2, |dx|/14)
-    func drag(to x: CGFloat) {
+    /// 끌기 배율: 천천히 끌면 0.15(정밀), 보통 1, 빠르면 최대 2.5
+    static func dragGain(speed: Double) -> Double {
+        if speed <= fineSpeed { return fineGain }
+        if speed <= normalSpeed {
+            return fineGain + (1 - fineGain) * (speed - fineSpeed) / (normalSpeed - fineSpeed)
+        }
+        return min(maxDragGain, 1 + (speed - normalSpeed) / 500)
+    }
+
+    /// 손가락이 움직인 만큼 값이 바뀐다: 변화 = −dx·배율/13
+    func drag(to x: CGFloat, time: CFTimeInterval = CACurrentMediaTime()) {
         guard ruler.isDragging else { return }
-        let now = CACurrentMediaTime()
         let dx = Double(x - lastX)
-        let dtMs = max(1, (now - lastTime) * 1000)
-        let gain = 1 + min(2, abs(dx) / 14)
-        let d = -dx * gain / Self.spacing
+        let dt = max(0.001, time - lastTime)
+        dragSpeed = 0.5 * (abs(dx) / dt) + 0.5 * dragSpeed
+        // 정밀 모드 표시(알약에 초까지). 들락날락하지 않게 두 경계를 둔다.
+        if dragSpeed < Self.fineSpeed * 2 {
+            if !ruler.isFine { ruler.isFine = true }
+        } else if dragSpeed > Self.normalSpeed, ruler.isFine {
+            ruler.isFine = false
+        }
+        let d = -dx * Self.dragGain(speed: dragSpeed) / Self.spacing
         setPos(ruler.pos + d)
-        // 속도를 부드럽게 추적: v = 0.6·현재 + 0.4·이전 (단위: 16ms 한 프레임당 분)
-        velocity = 0.6 * (d / dtMs * 16) + 0.4 * velocity
+        // 관성용 속도는 배율 없이 손가락 속도로만: v = 0.6·현재 + 0.4·이전 (분/16ms)
+        let fingerV = -dx / Self.spacing / (dt * 1000) * 16
+        velocity = 0.6 * fingerV + 0.4 * velocity
         lastX = x
-        lastTime = now
+        lastTime = time
     }
 
-    func endDrag() {
+    func endDrag(time: CFTimeInterval = CACurrentMediaTime()) {
         guard ruler.isDragging else { return }
         ruler.isDragging = false
-        if (CACurrentMediaTime() - lastTime) * 1000 > 80 { velocity = 0 }
+        ruler.isFine = false
+        if (time - lastTime) * 1000 > 80 { velocity = 0 }
         if abs(velocity) < Self.flingThreshold {
             // 천천히 맞추고 놓음 → 초 단위로 그 자리에
             snapToSecond()
@@ -269,9 +300,19 @@ final class TimerEngine: ObservableObject {
         }
         lastScrollDirection = direction
         lastScrollTime = now
-        let gain = 1 + min(0.8, abs(d) / 40)
         let streakBoost = 1 + 0.35 * Double(scrollStreak)
-        setPos(ruler.pos + d * gain * streakBoost / Self.spacing / 2)
+        let delta: Double
+        if !momentumPhase.isEmpty {
+            // 튕긴 뒤 OS 가 이어 보내는 관성: 느리게
+            delta = d * Self.scrollMomentumScale * streakBoost
+        } else {
+            // 손가락으로 미는 중: 천천히 밀면 정밀, 빠르면 보통
+            let size = abs(d)
+            let gain = size <= 2 ? 0.3 : size <= 8 ? 0.3 + 0.7 * (size - 2) / 6 : 1 + min(0.8, (size - 8) / 40)
+            ruler.isFine = size <= 3
+            delta = d * gain * streakBoost
+        }
+        setPos(ruler.pos + delta / Self.spacing / 2)
         wheelSnap?.cancel()
         let snap = DispatchWorkItem { [weak self] in
             guard let self else { return }
@@ -316,6 +357,7 @@ final class TimerEngine: ObservableObject {
         ruler.pos = Double(s) / 60
         isEditing = false
         ruler.isMoving = false
+        ruler.isFine = false
         total = s
         remain = s
         UserDefaults.standard.set(s, forKey: Self.secondsKey)
@@ -417,7 +459,7 @@ final class TimerEngine: ObservableObject {
 
     /// 놓은 뒤 관성. 미끄러지던 중 같은 방향으로 다시 던졌으면 남은 속도를 더한다.
     private func fling() {
-        var v = velocity * Self.flingScale * (1 + min(Self.flingBoostMax, abs(velocity) * Self.flingBoostRate))
+        var v = velocity * Self.flingScale
         let sameDirection = carryVelocity != 0 && (carryVelocity > 0) == (v > 0)
         if sameDirection && CACurrentMediaTime() - carryTime < Self.flingCarryWindow {
             v += carryVelocity
