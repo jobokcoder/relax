@@ -9,22 +9,19 @@ struct RulerView: View {
 
     var body: some View {
         let pos = ruler.pos
-        let hoverX = ruler.isDragging ? nil : ruler.hoverX
         let accent = Theme.accent
 
         ZStack(alignment: .top) {
             Canvas { context, size in
                 let spacing = TimerEngine.spacing
                 let cx = size.width / 2
-                // 돋보기 초점: 끄는 중이면 핀, 마우스만 올려 둔 상태면 커서
-                let focus = hoverX.map(Double.init) ?? cx
                 let lo = max(0, Int((pos - cx / spacing).rounded(.down)) - 1)
                 let hi = min(90, Int((pos + cx / spacing).rounded(.up)) + 1)
                 guard lo <= hi else { return }
                 for minute in lo...hi {
                     let x = cx + (Double(minute) - pos) * spacing
-                    let scale = 1 + 0.85 * exp(-pow((x - focus) / 36, 2))
-                    let height = (minute % 5 == 0 ? 30.0 : 17.0) * scale
+                    // 5분마다 긴 눈금, 나머지는 짧은 눈금(고정 높이)
+                    let height = minute % 5 == 0 ? 30.0 : 17.0
                     let rect = CGRect(x: x - 1.5, y: size.height - height, width: 3, height: height)
                     let lit = Double(minute) <= pos + 0.01
                     context.fill(Path(roundedRect: rect, cornerRadius: 1.5), with: .color(lit ? accent : Theme.tickOff))
@@ -105,7 +102,7 @@ private struct RulerPin: View {
     }
 }
 
-/// 눈금자 위 입력: 끌기 · 스크롤 · 마우스 올림(돋보기) · ←→ 키.
+/// 눈금자 위 입력: 끌기 · 스크롤 · ←→ 키.
 /// 비활성 앱의 패널에서도 받도록 AppKit 뷰로 처리한다.
 private struct RulerInput: NSViewRepresentable {
     let engine: TimerEngine
@@ -133,7 +130,7 @@ final class RulerInputView: NSView {
         trackingAreas.forEach(removeTrackingArea)
         addTrackingArea(NSTrackingArea(
             rect: .zero,
-            options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
             owner: self
         ))
     }
@@ -142,13 +139,11 @@ final class RulerInputView: NSView {
         convert(event.locationInWindow, from: nil).x
     }
 
-    override func mouseMoved(with event: NSEvent) {
-        engine?.hover(at: localX(event))
+    override func mouseEntered(with event: NSEvent) {
         NSCursor.openHand.set()
     }
 
     override func mouseExited(with event: NSEvent) {
-        engine?.hover(at: nil)
         NSCursor.arrow.set()
     }
 

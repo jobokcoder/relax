@@ -85,13 +85,14 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertGreaterThan(engine.ruler.pos, before + 1)
     }
 
-    /// 범위 밖으로 끌어도 1~90분 안에서 멈춘다(마이너스가 되지 않음).
+    /// 범위 밖으로 끌어도 1초~90분 안에서 멈춘다(마이너스가 되지 않음).
     func testDragStopsAtEnds() {
         let engine = TimerEngine()
         engine.beginDrag(at: 0)
         for x in stride(from: 0, through: 4000, by: 40) { engine.drag(to: CGFloat(x)) }
         XCTAssertEqual(engine.ruler.pos, TimerEngine.minMinutes)
-        XCTAssertEqual(engine.pinSeconds, 60)
+        XCTAssertEqual(engine.pinSeconds, 1)
+        XCTAssertEqual(engine.displaySeconds, 1)
         for x in stride(from: 4000, through: -4000, by: -40) { engine.drag(to: CGFloat(x)) }
         XCTAssertEqual(engine.ruler.pos, TimerEngine.maxMinutes)
         XCTAssertEqual(engine.pinSeconds, 5400)
@@ -107,13 +108,15 @@ final class TimerEngineTests: XCTestCase {
         try await Task.sleep(nanoseconds: 3_000_000_000)
         XCTAssertFalse(engine.isEditing)
         XCTAssertGreaterThanOrEqual(engine.ruler.pos, TimerEngine.minMinutes)
-        XCTAssertGreaterThanOrEqual(engine.total, 60)
+        XCTAssertGreaterThanOrEqual(engine.total, 1)
         XCTAssertLessThanOrEqual(engine.total, 5400)
     }
 
     func testSecondLabels() {
         XCTAssertEqual(TimerEngine.label(seconds: 1080), "18분")
         XCTAssertEqual(TimerEngine.label(seconds: 150), "2분 30초")
+        XCTAssertEqual(TimerEngine.label(seconds: 1), "1초")
+        XCTAssertEqual(TimerEngine.label(seconds: 45), "45초")
         XCTAssertEqual(TimerEngine.seconds(atMinutes: 2.5), 150)
     }
 }

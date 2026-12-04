@@ -5,10 +5,8 @@ import QuartzCore
 /// 눈금자 화면 상태. 끄는 동안 매 프레임 바뀌므로 타이머 상태와 따로 둔다.
 @MainActor
 final class RulerState: ObservableObject {
-    /// 핀이 가리키는 값(분, 소수). 1 ~ 90 밖으로 나가지 않는다.
+    /// 핀이 가리키는 값(분, 소수). 1초 ~ 90분 밖으로 나가지 않는다.
     @Published var pos: Double
-    /// 마우스만 올려 둔 위치(돋보기 초점). 없으면 핀이 초점.
-    @Published var hoverX: CGFloat?
     @Published var isDragging = false
     /// 끌기 · 관성 · 스냅 · 스크롤로 값이 움직이는 중
     @Published var isMoving = false
@@ -19,14 +17,18 @@ final class RulerState: ObservableObject {
 /// 타이머 상태와 눈금자 물리(끌기 · 관성 · 스냅 · 휠). 수치는 캔버스 Timer.dc.html 을 따른다.
 ///
 /// 캔버스와 다른 점(사용자 요청):
-/// - 양 끝(1분 · 90분)은 고무줄 대신 진동과 함께 턱 멈춘다. 값이 범위 밖으로 나가지 않는다.
+/// - 범위는 1초 ~ 90분. 양 끝은 고무줄 대신 진동과 함께 턱 멈추고, 값이 범위 밖으로 나가지 않는다.
+/// - 마우스를 따라 눈금이 커지는 돋보기 효과는 뺐다(눈금 높이 고정).
 /// - 천천히 맞추고 놓으면 초 단위로 남고, 휙 던지면 분 단위로 스냅한다.
 /// - 관성은 처음 속도를 낮추고 마찰을 줄여 더 오래 미끄러진다.
 ///   미끄러지는 중에 같은 방향으로 다시 던지면 속도가 더해져 점점 빨라진다.
 @MainActor
 final class TimerEngine: ObservableObject {
-    static let minMinutes = 1.0
-    static let maxMinutes = 90.0
+    /// 최소 1초
+    static let minSeconds = 1
+    static let maxSeconds = 90 * 60
+    static let minMinutes = Double(minSeconds) / 60
+    static let maxMinutes = Double(maxSeconds) / 60
     /// 눈금 간격(pt). 1분에 하나.
     static let spacing = 13.0
     static let secondsKey = "timerSeconds"
@@ -62,7 +64,7 @@ final class TimerEngine: ObservableObject {
 
     init() {
         let saved = UserDefaults.standard.integer(forKey: Self.secondsKey)
-        let seconds = (60...5400).contains(saved) ? saved : 25 * 60
+        let seconds = (Self.minSeconds...Self.maxSeconds).contains(saved) ? saved : 25 * 60
         total = seconds
         remain = seconds
         ruler = RulerState(pos: Double(seconds) / 60)
@@ -82,11 +84,12 @@ final class TimerEngine: ObservableObject {
     var pinSeconds: Int {
         if isEditing {
             // 움직이는 동안은 분만 보여 준다(글자 폭이 매 프레임 바뀌어 떨리지 않게).
-            if ruler.isMoving { return Int(ruler.pos.rounded()) * 60 }
+            // 1분 아래에서는 초로 보여 준다.
+            if ruler.isMoving && ruler.pos >= 1 { return Int(ruler.pos.rounded()) * 60 }
             return Self.seconds(atMinutes: ruler.pos)
         }
-        // 진행 중에는 분 단위(올림)로만 보여 준다.
-        if isRunning { return max(0, Int((Double(remain) / 60).rounded(.up))) * 60 }
+        // 진행 중에는 분 단위(올림)로만 보여 준다. 1분 아래는 초로.
+        if isRunning && remain >= 60 { return Int((Double(remain) / 60).rounded(.up)) * 60 }
         return max(0, remain)
     }
 
@@ -106,6 +109,7 @@ final class TimerEngine: ObservableObject {
 
     static func label(seconds: Int) -> String {
         let m = seconds / 60, s = seconds % 60
+        if m == 0 { return "\(s)초" }
         return s == 0 ? "\(m)분" : "\(m)분 \(s)초"
     }
 
@@ -175,10 +179,6 @@ final class TimerEngine: ObservableObject {
     }
 
     // MARK: 눈금자 입력
-
-    func hover(at x: CGFloat?) {
-        if ruler.hoverX != x { ruler.hoverX = x }
-    }
 
     private var lastX: CGFloat = 0
     private var lastTime: CFTimeInterval = 0
@@ -277,7 +277,7 @@ final class TimerEngine: ObservableObject {
             guard let self else { return }
             // 튕겨서 굴렸으면 분 단위, 손가락으로 천천히 맞췄으면 초 단위
             if self.scrollHadMomentum {
-                self.springTo(self.ruler.pos.rounded())
+                self.springTo(self.nearestWholeMinute())
             } else {
                 self.snapToSecond()
             }
@@ -312,7 +312,7 @@ final class TimerEngine: ObservableObject {
 
     private func commit(seconds: Int, start: Bool) {
         stopPhysics()
-        let s = min(Int(Self.maxMinutes) * 60, max(Int(Self.minMinutes) * 60, seconds))
+        let s = min(Self.maxSeconds, max(Self.minSeconds, seconds))
         ruler.pos = Double(s) / 60
         isEditing = false
         ruler.isMoving = false
@@ -320,6 +320,11 @@ final class TimerEngine: ObservableObject {
         remain = s
         UserDefaults.standard.set(s, forKey: Self.secondsKey)
         setRunning(start)
+    }
+
+    /// 던져서 멈출 때의 분 스냅. 0분이 되지 않게 최소 1분.
+    private func nearestWholeMinute() -> Double {
+        max(1, ruler.pos.rounded())
     }
 
     private func snapToSecond() {
@@ -481,7 +486,7 @@ final class TimerEngine: ObservableObject {
             }
             let v = v0 * Self.flingFriction
             if abs(v) < Self.flingStopSpeed {
-                springTo(ruler.pos.rounded())
+                springTo(nearestWholeMinute())
                 return
             }
             physics = .fling(v: v)
