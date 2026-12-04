@@ -177,19 +177,26 @@ private struct TimerDoneCard: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            GeometryReader { proxy in
-                let count = 72
-                let gap = max(0, (proxy.size.width - CGFloat(count) * 3) / CGFloat(count - 1))
-                HStack(spacing: gap) {
-                    ForEach(0..<count, id: \.self) { index in
-                        RoundedRectangle(cornerRadius: 1.5)
-                            .fill(Theme.accent)
-                            .frame(width: 3, height: index % 6 == 0 ? 38 : 28)
+            // 눈금자와 같은 모양(5분 > 1분 > 30초 > 10초)으로, 전부 강조색
+            Canvas { context, size in
+                let spacing = TimerEngine.spacing / 6
+                let count = Int(size.width / spacing)
+                let start = (size.width - Double(count) * spacing) / 2
+                for index in 0...count {
+                    let sub = index % 6
+                    let minute = index / 6
+                    let (height, width): (Double, Double) = switch sub {
+                    case 0 where minute % 5 == 0: (30, 3)
+                    case 0: (20, 3)
+                    case 3: (12, 2)
+                    default: (7, 1.5)
                     }
+                    let x = start + Double(index) * spacing
+                    let rect = CGRect(x: x - width / 2, y: size.height - height, width: width, height: height)
+                    context.fill(Path(roundedRect: rect, cornerRadius: width / 2), with: .color(Theme.accent))
                 }
-                .frame(maxHeight: .infinity)
             }
-            .frame(height: 38)
+            .frame(height: 30)
             .accessibilityHidden(true)
 
             Spacer(minLength: 0)
