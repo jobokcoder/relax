@@ -85,7 +85,7 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertGreaterThan(engine.ruler.pos, before + 1)
     }
 
-    /// 범위 밖으로 끌어도 1초~90분 안에서 멈춘다(마이너스가 되지 않음).
+    /// 범위 밖으로 끌어도 1초~30분 안에서 멈춘다(마이너스가 되지 않음).
     func testDragStopsAtEnds() {
         let engine = TimerEngine()
         engine.beginDrag(at: 0)
@@ -95,7 +95,7 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertEqual(engine.displaySeconds, 1)
         for x in stride(from: 4000, through: -4000, by: -40) { engine.drag(to: CGFloat(x)) }
         XCTAssertEqual(engine.ruler.pos, TimerEngine.maxMinutes)
-        XCTAssertEqual(engine.pinSeconds, 5400)
+        XCTAssertEqual(engine.pinSeconds, TimerEngine.maxSeconds)
     }
 
     /// 끝 쪽으로 세게 던져도 관성이 끝에서 턱 멈추고 범위 안 값으로 확정된다.
@@ -109,7 +109,7 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertFalse(engine.isEditing)
         XCTAssertGreaterThanOrEqual(engine.ruler.pos, TimerEngine.minMinutes)
         XCTAssertGreaterThanOrEqual(engine.total, 1)
-        XCTAssertLessThanOrEqual(engine.total, 5400)
+        XCTAssertLessThanOrEqual(engine.total, TimerEngine.maxSeconds)
     }
 
     /// 천천히 끌면 1pt 에 1초 안팎으로 움직인다(정밀 모드).
@@ -120,8 +120,8 @@ final class TimerEngineTests: XCTestCase {
         // 초당 20pt 로 10pt 끌기
         for i in 1...10 { engine.drag(to: CGFloat(100 - i), time: Double(i) * 0.05) }
         let movedSeconds = (engine.ruler.pos - start) * 60
-        XCTAssertGreaterThan(movedSeconds, 3)
-        XCTAssertLessThan(movedSeconds, 12)
+        XCTAssertGreaterThan(movedSeconds, 6)
+        XCTAssertLessThan(movedSeconds, 20)
         XCTAssertTrue(engine.ruler.isFine)
     }
 

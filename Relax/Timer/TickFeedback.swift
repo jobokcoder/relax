@@ -21,7 +21,7 @@ final class TickFeedback {
         }
     }
 
-    /// 양 끝(1분 · 90분)에 닿았을 때 한 번 "턱"
+    /// 양 끝(1초 · 30분)에 닿았을 때 한 번 "턱"
     func edge() {
         NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
     }

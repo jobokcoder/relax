@@ -16,7 +16,7 @@ struct RulerView: View {
                 let spacing = TimerEngine.spacing
                 let cx = size.width / 2
                 let lo = max(0, Int((pos - cx / spacing).rounded(.down)) - 1)
-                let hi = min(90, Int((pos + cx / spacing).rounded(.up)) + 1)
+                let hi = min(Int(TimerEngine.maxMinutes), Int((pos + cx / spacing).rounded(.up)) + 1)
                 guard lo <= hi else { return }
                 for minute in lo...hi {
                     let x = cx + (Double(minute) - pos) * spacing

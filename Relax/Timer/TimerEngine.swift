@@ -5,7 +5,7 @@ import QuartzCore
 /// 눈금자 화면 상태. 끄는 동안 매 프레임 바뀌므로 타이머 상태와 따로 둔다.
 @MainActor
 final class RulerState: ObservableObject {
-    /// 핀이 가리키는 값(분, 소수). 1초 ~ 90분 밖으로 나가지 않는다.
+    /// 핀이 가리키는 값(분, 소수). 1초 ~ 30분 밖으로 나가지 않는다.
     @Published var pos: Double
     @Published var isDragging = false
     /// 끌기 · 관성 · 스냅 · 스크롤로 값이 움직이는 중
@@ -19,7 +19,7 @@ final class RulerState: ObservableObject {
 /// 타이머 상태와 눈금자 물리(끌기 · 관성 · 스냅 · 휠). 수치는 캔버스 Timer.dc.html 을 따른다.
 ///
 /// 캔버스와 다른 점(사용자 요청):
-/// - 범위는 1초 ~ 90분. 양 끝은 고무줄 대신 진동과 함께 턱 멈추고, 값이 범위 밖으로 나가지 않는다.
+/// - 범위는 1초 ~ 30분(사용자 요청, 지시문은 90분). 양 끝은 고무줄 대신 진동과 함께 턱 멈추고, 값이 범위 밖으로 나가지 않는다.
 /// - 마우스를 따라 눈금이 커지는 돋보기 효과는 뺐다(눈금 높이 고정).
 /// - 천천히 맞추고 놓으면 초 단위로 남고, 휙 던지면 분 단위로 스냅한다.
 /// - 관성은 처음 속도를 낮추고 마찰을 줄여 더 오래 미끄러진다.
@@ -28,7 +28,7 @@ final class RulerState: ObservableObject {
 final class TimerEngine: ObservableObject {
     /// 최소 1초
     static let minSeconds = 1
-    static let maxSeconds = 90 * 60
+    static let maxSeconds = 30 * 60
     static let minMinutes = Double(minSeconds) / 60
     static let maxMinutes = Double(maxSeconds) / 60
     /// 눈금 간격(pt). 1분에 하나.
@@ -39,9 +39,9 @@ final class TimerEngine: ObservableObject {
     static let flingThreshold = 0.1
 
     // 끌기 감도 (손가락 속도 pt/초 → 배율)
-    /// 이보다 천천히 끌면 정밀 모드(1pt ≈ 0.7초)
+    /// 이보다 천천히 끌면 정밀 모드(1pt ≈ 1.4초)
     static let fineSpeed = 60.0
-    static let fineGain = 0.15
+    static let fineGain = 0.3
     /// 이 속도에서 배율 1(1pt ≈ 4.6초)
     static let normalSpeed = 250.0
     /// 빠르게 끌 때 최대 배율
@@ -49,17 +49,17 @@ final class TimerEngine: ObservableObject {
 
     // 관성(미끄러짐) 조절값 — 관성은 끌기 배율과 상관없이 손가락의 실제 속도로만 계산한다.
     /// 놓을 때 손가락 속도에 곱하는 배율
-    static let flingScale = 0.35
+    static let flingScale = 0.55
     /// 매 프레임 남는 속도 비율(캔버스 0.955). 클수록 오래 미끄러진다.
     static let flingFriction = 0.975
     /// 이보다 느려지면 가장 가까운 분으로 스냅
     static let flingStopSpeed = 0.03
     /// 관성 최고 속도(분/프레임). 연달아 던져도 이 이상은 안 빨라진다.
-    static let flingMaxSpeed = 1.0
+    static let flingMaxSpeed = 1.4
     /// 이 시간 안에 같은 방향으로 다시 던지면 남은 속도를 더한다(초)
     static let flingCarryWindow = 0.6
     /// 트랙패드로 튕겼을 때 OS 가 이어 보내는 관성 스크롤에 곱하는 배율
-    static let scrollMomentumScale = 0.35
+    static let scrollMomentumScale = 0.6
 
     @Published private(set) var isEditing = false
     @Published private(set) var isRunning = false
@@ -219,7 +219,7 @@ final class TimerEngine: ObservableObject {
         ruler.isFine = false
     }
 
-    /// 끌기 배율: 천천히 끌면 0.15(정밀), 보통 1, 빠르면 최대 2.5
+    /// 끌기 배율: 천천히 끌면 0.3(정밀), 보통 1, 빠르면 최대 2.5
     static func dragGain(speed: Double) -> Double {
         if speed <= fineSpeed { return fineGain }
         if speed <= normalSpeed {
@@ -308,7 +308,7 @@ final class TimerEngine: ObservableObject {
         } else {
             // 손가락으로 미는 중: 천천히 밀면 정밀, 빠르면 보통
             let size = abs(d)
-            let gain = size <= 2 ? 0.3 : size <= 8 ? 0.3 + 0.7 * (size - 2) / 6 : 1 + min(0.8, (size - 8) / 40)
+            let gain = size <= 2 ? 0.5 : size <= 8 ? 0.5 + 0.5 * (size - 2) / 6 : 1 + min(0.8, (size - 8) / 40)
             ruler.isFine = size <= 3
             delta = d * gain * streakBoost
         }
@@ -373,7 +373,7 @@ final class TimerEngine: ObservableObject {
         springTo(Double(Self.seconds(atMinutes: ruler.pos)) / 60)
     }
 
-    /// 값을 옮긴다. 범위(1~90분) 밖으로는 나가지 않고, 끝에 닿으면 진동으로 턱.
+    /// 값을 옮긴다. 범위(1초~30분) 밖으로는 나가지 않고, 끝에 닿으면 진동으로 턱.
     @discardableResult
     private func setPos(_ proposed: Double) -> Bool {
         let p = clamp(proposed)
