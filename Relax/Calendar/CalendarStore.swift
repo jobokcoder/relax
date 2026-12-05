@@ -10,6 +10,8 @@ struct CalEvent: Identifiable, Equatable {
     let start: Date
     let end: Date
     let isAllDay: Bool
+    /// 캘린더 앱에서 그 캘린더에 정한 색(0xRRGGBB). 없으면 파랑.
+    var colorHex: UInt32? = nil
 }
 
 /// 캘린더 권한 상태
@@ -158,11 +160,18 @@ final class CalendarStore: ObservableObject {
                     title: ($0.title?.isEmpty == false ? $0.title! : "제목 없음"),
                     start: $0.startDate,
                     end: $0.endDate,
-                    isAllDay: $0.isAllDay
+                    isAllDay: $0.isAllDay,
+                    colorHex: $0.calendar.map { Self.hex(of: $0.color) } ?? nil
                 )
             }
             .sorted { $0.start < $1.start }
         updateSoon()
+    }
+
+    private static func hex(of color: NSColor?) -> UInt32? {
+        guard let rgb = color?.usingColorSpace(.sRGB) else { return nil }
+        let r = UInt32((rgb.redComponent * 255).rounded()), g = UInt32((rgb.greenComponent * 255).rounded()), b = UInt32((rgb.blueComponent * 255).rounded())
+        return (r << 16) | (g << 8) | b
     }
 
     private func tick() {

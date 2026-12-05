@@ -21,9 +21,9 @@ struct CalendarPanelView: View {
                     .modifier(RiseIn(index: 0))
                 VStack(spacing: Metrics.cardGap) {
                     SummaryCard(calendar: calendar, month: month)
-                        .frame(height: 84)
+                        .frame(height: 90)
                         .modifier(RiseIn(index: 1))
-                    DayEventsCard(day: selected, events: calendar.events(on: selected))
+                    DayEventsCard(day: selected, events: calendar.events(on: selected)) { calendar.openCalendarApp() }
                         .modifier(RiseIn(index: 2))
                 }
             }
@@ -34,16 +34,28 @@ struct CalendarPanelView: View {
         .onAppear { calendar.ensureLoaded(month: month) }
     }
 
+    /// 윗줄: 뒤로 · "12월 2026" · 이전/다음 묶음 알약 · 캘린더에서 열기
     private var topRow: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             CircleButton(symbol: "chevron.left", size: 34, label: "홈으로 돌아가기", action: onBack)
-            Text(Self.monthTitle.string(from: month))
-                .font(.suit(16, .extrabold))
-                .tracking(-0.3)
-                .padding(.horizontal, 4)
-                .contentTransition(.numericText())
-            CircleButton(symbol: "chevron.left", size: 28, label: "이전 달") { move(by: -1) }
-            CircleButton(symbol: "chevron.right", size: 28, label: "다음 달") { move(by: 1) }
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(Self.monthNumber.string(from: month))
+                    .font(.suit(22, .extrabold))
+                    .tracking(-0.66)
+                    .contentTransition(.numericText())
+                Text(Self.yearNumber.string(from: month))
+                    .font(.suit(14, .bold))
+                    .foregroundStyle(Theme.textGray)
+            }
+            .fixedSize()
+            .padding(.horizontal, 2)
+            .accessibilityElement(children: .combine)
+            HStack(spacing: 2) {
+                monthStep("chevron.left", label: "이전 달", by: -1)
+                monthStep("chevron.right", label: "다음 달", by: 1)
+            }
+            .padding(3)
+            .background(Capsule().fill(Theme.card).topHighlight(Capsule(), opacity: 0.05))
             Spacer(minLength: 0)
             Button { calendar.openCalendarApp() } label: {
                 HStack(spacing: 8) {
@@ -55,11 +67,24 @@ struct CalendarPanelView: View {
                 .padding(.leading, 16)
                 .padding(.trailing, 14)
                 .frame(height: 34)
-                .background(Capsule().fill(Theme.card))
+                .background(Capsule().fill(Theme.card).topHighlight(Capsule(), opacity: 0.06))
                 .contentShape(Capsule())
             }
             .buttonStyle(PressableStyle())
         }
+    }
+
+    /// 묶음 알약 안의 투명 원 버튼(28)
+    private func monthStep(_ symbol: String, label: String, by value: Int) -> some View {
+        Button { move(by: value) } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(Theme.textLightGray)
+                .frame(width: 28, height: 28)
+                .contentShape(Circle())
+        }
+        .buttonStyle(MonthStepStyle())
+        .accessibilityLabel(label)
     }
 
     private func move(by value: Int) {
@@ -74,12 +99,41 @@ struct CalendarPanelView: View {
         }
     }
 
-    static let monthTitle: DateFormatter = {
+    static let monthNumber: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "ko_KR")
-        formatter.dateFormat = "yyyy년 M월"
+        formatter.dateFormat = "M월"
         return formatter
     }()
+
+    static let yearNumber: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ko_KR")
+        formatter.dateFormat = "yyyy"
+        return formatter
+    }()
+}
+
+/// 묶음 알약 안 원 버튼: 누르면 살짝 들어가고 옅은 원이 비친다.
+private struct MonthStepStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(Circle().fill(configuration.isPressed ? Theme.pressedTab : .clear))
+            .scaleEffect(configuration.isPressed ? 0.92 : 1)
+            .animation(Motion.ease, value: configuration.isPressed)
+    }
+}
+
+extension View {
+    /// 윗면 빛줄: 위쪽 가장자리에만 옅은 흰 선(inset 0 1px 0 같은 느낌)
+    func topHighlight<S: InsettableShape>(_ shape: S, opacity: Double) -> some View {
+        overlay {
+            shape.strokeBorder(
+                LinearGradient(colors: [.white.opacity(opacity), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.22)),
+                lineWidth: 1
+            )
+        }
+    }
 }
 
 struct CircleButton: View {
@@ -94,7 +148,7 @@ struct CircleButton: View {
                 .font(.system(size: size > 30 ? 14 : 12, weight: .bold))
                 .foregroundStyle(size > 30 ? Theme.textWhite : Theme.textLightGray)
                 .frame(width: size, height: size)
-                .background(Circle().fill(Theme.card))
+                .background(Circle().fill(Theme.card).topHighlight(Circle(), opacity: 0.06))
                 .contentShape(Circle())
         }
         .buttonStyle(PressableStyle())
@@ -110,39 +164,52 @@ private struct MonthCard: View {
     @Binding var selected: Date
 
     private let cal = CalendarStore.koreanCalendar
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
+    private let gap: CGFloat = 4
 
     var body: some View {
-        VStack(spacing: 4) {
-            HStack(spacing: 0) {
-                ForEach(["월", "화", "수", "목", "금", "토", "일"], id: \.self) { name in
+        let cells = CalendarStore.monthCells(for: month, calendar: cal)
+        let rows = stride(from: 0, to: cells.count, by: 7).map { Array(cells[$0..<min($0 + 7, cells.count)]) }
+        let todayStart = cal.startOfDay(for: Date())
+        VStack(spacing: 6) {
+            HStack(spacing: gap) {
+                ForEach(Array(["월", "화", "수", "목", "금", "토", "일"].enumerated()), id: \.offset) { index, name in
                     Text(name)
                         .font(.suit(12, .bold))
-                        .foregroundStyle(Theme.textGray)
+                        .foregroundStyle(index >= 5 ? Color(hex: 0x76767C) : Theme.textGray)
                         .frame(maxWidth: .infinity)
                 }
             }
-            .frame(height: 20)
-            LazyVGrid(columns: columns, spacing: 2) {
-                ForEach(Array(CalendarStore.monthCells(for: month, calendar: cal).enumerated()), id: \.offset) { _, day in
-                    if let day {
-                        DayCell(
-                            day: cal.component(.day, from: day),
-                            count: calendar.events(on: day).count,
-                            isToday: cal.isDateInToday(day),
-                            isSelected: cal.isDate(day, inSameDayAs: selected)
-                        ) {
-                            withAnimation(Motion.ease) { selected = day }
+            .frame(height: 18)
+            // 칸 높이를 고정하지 않고 카드 높이를 줄 수로 나눠 꽉 채운다(5주 · 6주 모두).
+            VStack(spacing: gap) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    HStack(spacing: gap) {
+                        ForEach(0..<7, id: \.self) { column in
+                            if column < row.count, let day = row[column] {
+                                DayCell(
+                                    day: cal.component(.day, from: day),
+                                    colors: calendar.events(on: day).prefix(3).map { Color(hex: $0.colorHex ?? 0x6DB2FF) },
+                                    count: calendar.events(on: day).count,
+                                    isToday: cal.isDateInToday(day),
+                                    isSelected: cal.isDate(day, inSameDayAs: selected),
+                                    isPast: day < todayStart,
+                                    isWeekend: column >= 5
+                                ) {
+                                    withAnimation(Motion.ease) { selected = day }
+                                }
+                            } else {
+                                Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
+                            }
                         }
-                    } else {
-                        Color.clear.frame(height: 35)
                     }
+                    .frame(maxHeight: .infinity)
                 }
             }
-            Spacer(minLength: 0)
+            .frame(maxHeight: .infinity)
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 16)
+        .padding(.top, 14)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 16)
         .frame(maxHeight: .infinity)
         .background(CardBackground())
         .accessibilityElement(children: .contain)
@@ -150,17 +217,36 @@ private struct MonthCard: View {
     }
 }
 
-/// 날짜 칸(42×35): 오늘은 강조색 + 빛, 고른 날은 흰 칸 + 흰 빛, 일정 수만큼 점(최대 3개)
+/// 날짜 칸. 남은 날은 살짝 솟은 판(#1E1E21), 지난 날은 판 없이 꺼진 글자,
+/// 오늘은 강조색 판 + 빛, 고른 날은 흰 판 + 흰 빛. 점은 그날 일정의 캘린더 색(최대 3개).
 private struct DayCell: View {
     let day: Int
+    let colors: [Color]
     let count: Int
     let isToday: Bool
     let isSelected: Bool
+    let isPast: Bool
+    let isWeekend: Bool
     let action: () -> Void
     @State private var hovering = false
 
+    private var filled: Bool { isToday || isSelected }
+
+    private var plate: Color {
+        if isToday { return Theme.accent }
+        if isSelected { return .white }
+        if hovering { return Theme.subCircle }
+        return isPast ? .clear : Color(hex: 0x1E1E21)
+    }
+
+    private var textColor: Color {
+        if filled { return .black }
+        if isPast { return Color(hex: 0x5C5C62) }
+        return isWeekend ? Theme.textGray : Color(hex: 0xF0F0F0)
+    }
+
     var body: some View {
-        let filled = isToday || isSelected
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         Button(action: action) {
             VStack(spacing: 3) {
                 Text("\(day)")
@@ -168,33 +254,36 @@ private struct DayCell: View {
                     .monospacedDigit()
                     .frame(height: 16)
                 HStack(spacing: 2) {
-                    ForEach(0..<min(count, 3), id: \.self) { _ in
+                    ForEach(Array(colors.enumerated()), id: \.offset) { _, color in
                         Circle()
-                            .fill(filled ? Color.black : Theme.clipboard)
-                            .frame(width: 4, height: 4)
+                            .fill(filled ? Color.black : (isPast ? color.opacity(0.42) : color))
+                            .frame(width: 5, height: 5)
                     }
                 }
-                .frame(height: 4)
+                .frame(height: 5)
             }
-            .foregroundStyle(filled ? Color.black : Color(hex: 0xF0F0F0))
-            .frame(width: 42, height: 35)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(isToday ? Theme.accent : (isSelected ? .white : (hovering ? Theme.subCircle : .clear)))
-                    .shadow(
-                        color: isToday ? Theme.accent.opacity(0.8) : (isSelected ? .white.opacity(0.45) : .clear),
-                        radius: 10, y: 8
-                    )
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .foregroundStyle(textColor)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background {
+                shape.fill(plate)
+                    // 아래로 2pt 검정 그림자(솟은 느낌) 또는 오늘 · 고른 날의 빛
+                    .shadow(color: shadowColor, radius: filled ? 10 : 0, y: filled ? 8 : 2)
+                    .topHighlight(shape, opacity: isToday ? 0.35 : (filled || isPast ? 0 : 0.05))
+            }
+            .contentShape(shape)
         }
         .buttonStyle(PressableStyle())
         .onHover { hovering = $0 }
         .animation(Motion.ease, value: hovering)
-        .frame(maxWidth: .infinity)
-        .frame(height: 35)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityLabel("\(day)일, 일정 \(count)개" + (isToday ? ", 오늘" : ""))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var shadowColor: Color {
+        if isToday { return Theme.accent.opacity(0.7) }
+        if isSelected { return .white.opacity(0.4) }
+        return isPast || hovering ? .clear : .black.opacity(0.55)
     }
 }
 
@@ -218,20 +307,27 @@ private struct SummaryCard: View {
     }
 
     private var divider: some View {
-        Rectangle().fill(Theme.pressedTab).frame(width: 1, height: 40)
+        Rectangle().fill(Theme.subCircle).frame(width: 1, height: 44)
     }
 
     private func cell(_ title: String, _ value: Int, accent: Bool) -> some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 2) {
             Text(title)
                 .font(.suit(12, .semibold))
                 .foregroundStyle(Theme.textGray)
-            Text("\(value)")
-                .font(.suit(24, .extrabold))
-                .monospacedDigit()
-                .foregroundStyle(accent ? Theme.accent : Theme.textWhite)
-                .contentTransition(.numericText())
-                .animation(Motion.ease, value: value)
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text("\(value)")
+                    .font(.suit(32, .extrabold))
+                    .tracking(-0.96)
+                    .monospacedDigit()
+                    .foregroundStyle(accent ? Theme.accent : Theme.textWhite)
+                    .contentTransition(.numericText())
+                    .animation(Motion.ease, value: value)
+                Text("개")
+                    .font(.suit(13, .bold))
+                    .foregroundStyle(Theme.textGray)
+            }
+            .frame(height: 38)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
@@ -243,19 +339,29 @@ private struct SummaryCard: View {
 private struct DayEventsCard: View {
     let day: Date
     let events: [CalEvent]
+    let onAdd: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(Self.title.string(from: day))
-                .font(.suit(14, .bold))
-                .foregroundStyle(Theme.textLightGray)
-                .padding(.horizontal, 6)
-                .padding(.bottom, 4)
+            HStack {
+                Text(Self.title.string(from: day))
+                    .font(.suit(14, .bold))
+                    .foregroundStyle(Color(hex: 0xE6E6EA))
+                Spacer(minLength: 0)
+                if !events.isEmpty {
+                    Text("\(events.count)개")
+                        .font(.suit(12, .extrabold))
+                        .foregroundStyle(Theme.clipboard)
+                        .padding(.horizontal, 9)
+                        .frame(height: 22)
+                        .background(Capsule().fill(Theme.pill))
+                        .contentTransition(.numericText())
+                }
+            }
+            .padding(.horizontal, 6)
+            .padding(.bottom, 2)
             if events.isEmpty {
-                Text("이 날은 일정이 없어요")
-                    .font(.suit(14, .semibold))
-                    .foregroundStyle(Theme.textGray)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                EmptyDay(onAdd: onAdd)
             } else {
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: 6) {
@@ -263,11 +369,11 @@ private struct DayEventsCard: View {
                             EventRow(event: event)
                         }
                     }
+                    .padding(.bottom, 6)
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(CardBackground())
         .animation(Motion.ease, value: events.map(\.id))
@@ -281,16 +387,45 @@ private struct DayEventsCard: View {
     }()
 }
 
+/// 일정 없는 날: 체크 달력 원 · 안내 · "캘린더에 추가"
+private struct EmptyDay: View {
+    let onAdd: () -> Void
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "calendar.badge.checkmark")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(Theme.clipboard)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(Theme.pill).topHighlight(Circle(), opacity: 0.06))
+            Text("이 날은 일정이 없어요")
+                .font(.suit(15, .bold))
+                .foregroundStyle(Color(hex: 0xE6E6EA))
+            Button(action: onAdd) {
+                Text("캘린더에 추가")
+                    .font(.suit(13, .bold))
+                    .foregroundStyle(Theme.textLightGray)
+                    .padding(.horizontal, 14)
+                    .frame(height: 32)
+                    .background(Capsule().fill(Theme.pill).topHighlight(Capsule(), opacity: 0.06))
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(PressableStyle())
+            .accessibilityHint("캘린더 앱을 엶")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// 일정 줄(높이 36): 캘린더 색 세로 막대 · 제목 · 시간
 private struct EventRow: View {
     let event: CalEvent
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: "calendar")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(.black)
-                .frame(width: 28, height: 28)
-                .background(Circle().fill(Theme.clipboard))
+            RoundedRectangle(cornerRadius: 2)
+                .fill(Color(hex: event.colorHex ?? 0x6DB2FF))
+                .frame(width: 4, height: 20)
             Text(event.title)
                 .font(.suit(14, .bold))
                 .lineLimit(1)
@@ -300,12 +435,13 @@ private struct EventRow: View {
                 .foregroundStyle(Theme.textGray)
                 .fixedSize()
         }
-        .padding(.leading, 5)
+        .padding(.leading, 14)
         .padding(.trailing, 16)
-        .frame(height: 38)
+        .frame(height: 36)
         .background(
             Capsule().fill(Theme.pill)
-                .overlay(alignment: .top) { Capsule().strokeBorder(.white.opacity(0.04), lineWidth: 0.5) }
+                .topHighlight(Capsule(), opacity: 0.05)
+                .shadow(color: .black.opacity(0.6), radius: 4, y: 3)
         )
         .accessibilityElement(children: .combine)
     }
