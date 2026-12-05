@@ -191,8 +191,15 @@ final class NotchViewModel: ObservableObject {
 
     /// 알림이 있을 때 접힌 노치 높이(글이 많은 상태만 72 까지)
     var collapsedContentHeight: CGFloat {
-        activity.isTwoLine ? max(72, collapsedHeight) : collapsedHeight
+        switch activity {
+        case .eventSoon: max(72, collapsedHeight)
+        case .slack: max(SlackDisplayStyle.current.collapsedHeight ?? 0, collapsedHeight)
+        default: collapsedHeight
+        }
     }
+
+    /// 아래로 내려온 두 줄 이상 알림인지
+    var isTallCollapsed: Bool { collapsedContentHeight > collapsedHeight }
 
     var shapeHeight: CGFloat {
         if isExpanded { return panelHeight }
@@ -202,7 +209,7 @@ final class NotchViewModel: ObservableObject {
     var bottomRadius: CGFloat {
         if isExpanded { return Metrics.expandedBottomRadius }
         if isResting { return Metrics.virtualRestRadius }
-        return activity.isTwoLine ? 26 : Metrics.collapsedBottomRadius
+        return isTallCollapsed ? 26 : Metrics.collapsedBottomRadius
     }
 
     var shoulderRadius: CGFloat {

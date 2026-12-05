@@ -168,7 +168,10 @@ final class NotchManager {
         }
         // `-RelaxDebugSlack YES`: 가짜 Slack 알림을 5초 동안 띄운다
         if UserDefaults.standard.bool(forKey: "RelaxDebugSlack") {
-            slack.debugShow(SlackMessage(id: 1, sender: "김민지", text: "회의 자료 올려 두었어요, 확인 부탁드려요", date: Date()))
+            slack.debugShow(SlackMessage(
+                id: 1, sender: "김민지", text: "회의 자료 올려 두었어요, 확인 부탁드려요. 내일 오전 10시 회의 전까지 봐 주시면 돼요", date: Date(),
+                body: "회의 자료 올려 두었어요, 확인 부탁드려요. 내일 오전 10시 회의 전까지 봐 주시면 돼요"
+            ))
         }
         // `-RelaxDebugCalendar YES`: 달력 화면으로 시작
         if UserDefaults.standard.bool(forKey: "RelaxDebugCalendar") {

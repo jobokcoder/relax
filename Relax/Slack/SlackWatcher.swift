@@ -9,6 +9,8 @@ struct SlackMessage: Equatable, Identifiable {
     let sender: String
     let text: String
     let date: Date
+    /// 본문 전체(최대 300자, '자세히' 모양에서 씀)
+    var body: String = ""
     /// 알림의 대화 위치(팀 · 채널). 있으면 누를 때 그 대화로 바로 간다.
     var teamID: String? = nil
     var channelID: String? = nil
@@ -180,6 +182,7 @@ final class SlackWatcher: ObservableObject {
         let channel = parts.dropFirst().first { ["C", "D", "G"].contains($0.prefix(1)) && $0.count >= 9 }
         return SlackMessage(
             id: id, sender: sender.isEmpty ? "Slack" : sender, text: firstLine, date: date,
+            body: String(body.trimmingCharacters(in: .whitespacesAndNewlines).prefix(300)),
             teamID: team, channelID: channel
         )
     }
@@ -219,4 +222,42 @@ final class SlackWatcher: ObservableObject {
 
     func debugShow(_ message: SlackMessage) { show(message) }
     #endif
+}
+
+/// 접힌 노치에서 Slack 알림을 보여 주는 모양. 7단계 설정 화면에서 고른다(지금은 UserDefaults "slackStyle").
+enum SlackDisplayStyle: String, CaseIterable, Identifiable {
+    /// 카메라 아래 한 줄: [보낸 사람] · [첫 줄] (높이 72)
+    case basic
+    /// 보낸 사람 한 줄 + 메시지 두 줄까지 (높이 100)
+    case detailed
+    /// 한 줄이 전광판처럼 옆으로 흐름 (높이 72)
+    case marquee
+    /// 글 없이 날개에 아이콘과 보낸 사람 이름만 (높이 그대로)
+    case minimal
+
+    static let defaultsKey = "slackStyle"
+
+    static var current: SlackDisplayStyle {
+        UserDefaults.standard.string(forKey: defaultsKey).flatMap(SlackDisplayStyle.init(rawValue:)) ?? .basic
+    }
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .basic: "기본"
+        case .detailed: "자세히"
+        case .marquee: "흐르는 글"
+        case .minimal: "간단히"
+        }
+    }
+
+    /// 접힌 노치 높이(nil 이면 한 줄 노치 그대로)
+    var collapsedHeight: CGFloat? {
+        switch self {
+        case .basic, .marquee: 72
+        case .detailed: 100
+        case .minimal: nil
+        }
+    }
 }
