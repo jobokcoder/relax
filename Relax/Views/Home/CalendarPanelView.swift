@@ -12,30 +12,53 @@ struct CalendarPanelView: View {
 
     private let cal = CalendarStore.koreanCalendar
 
+    @Namespace private var cardSpace
+
+    /// 일정 카드가 커지고 줄어드는 움직임. 동작 줄이기면 짧은 페이드.
+    static var morph: Animation {
+        Motion.reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.5, dampingFraction: 0.86)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             topRow
                 .padding(.horizontal, 4)
                 .frame(height: Metrics.topRowHeight)
-            HStack(alignment: .top, spacing: Metrics.cardGap) {
-                MonthCard(calendar: calendar, month: month, selected: $selected)
-                    .frame(width: 380)
-                    .modifier(RiseIn(index: 0))
-                VStack(spacing: Metrics.cardGap) {
-                    SummaryCard(calendar: calendar, month: month)
-                        .frame(height: 90)
-                        .modifier(RiseIn(index: 1))
-                    DayEventsCard(calendar: calendar, day: selected, events: calendar.events(on: selected), adding: $adding)
-                        .modifier(RiseIn(index: 2))
+            ZStack(alignment: .topLeading) {
+                HStack(alignment: .top, spacing: Metrics.cardGap) {
+                    MonthCard(calendar: calendar, month: month, selected: $selected)
+                        .frame(width: 380)
+                        .modifier(RiseIn(index: 0))
+                        .modifier(CoveredByCard(covered: adding))
+                    VStack(spacing: Metrics.cardGap) {
+                        SummaryCard(calendar: calendar, month: month)
+                            .frame(height: 90)
+                            .modifier(RiseIn(index: 1))
+                            .modifier(CoveredByCard(covered: adding))
+                        // 작은 자리(요약 아래)
+                        Color.clear
+                            .matchedGeometryEffect(id: "eventCard.small", in: cardSpace, isSource: true)
+                    }
                 }
+                // 큰 자리(달력 + 요약 + 일정 영역 전체)
+                Color.clear
+                    .matchedGeometryEffect(id: "eventCard.large", in: cardSpace, isSource: true)
+                    .allowsHitTesting(false)
+                // 일정 카드 하나가 두 자리 사이를 오간다(shared element).
+                DayEventsCard(
+                    calendar: calendar, day: $selected, month: month,
+                    events: calendar.events(on: selected), adding: $adding
+                )
+                .matchedGeometryEffect(id: adding ? "eventCard.large" : "eventCard.small", in: cardSpace, isSource: false)
+                .modifier(RiseIn(index: 2))
             }
+            .animation(Self.morph, value: adding)
         }
         .padding(.horizontal, Metrics.inset)
         .padding(.bottom, Metrics.inset)
         .foregroundStyle(Theme.textWhite)
         .onAppear { calendar.ensureLoaded(month: month) }
-        // 다른 날을 누르거나 달을 바꾸면 폼은 닫는다.
-        .onChange(of: selected) { _, _ in adding = false }
+        // 달을 바꾸면 폼은 닫는다(날짜 고르기는 큰 카드에 덮여 있고, 폼 안 날짜 스테퍼는 그 달 안에서만 움직인다).
         .onChange(of: month) { _, _ in adding = false }
     }
 
@@ -341,21 +364,75 @@ private struct SummaryCard: View {
 
 // MARK: 고른 날 일정
 
+/// 덮이는 칸(달력 · 요약): 흐려지고 작아지며 사라지고, 열린 동안은 누를 수 없다.
+private struct CoveredByCard: ViewModifier {
+    let covered: Bool
+
+    func body(content: Content) -> some View {
+        let full = !Motion.reduceMotion
+        content
+            .opacity(covered ? 0 : 1)
+            .scaleEffect(covered && full ? 0.9 : 1)
+            .blur(radius: covered && full ? 6 : 0)
+            .allowsHitTesting(!covered)
+    }
+}
+
+/// 고른 날 일정 카드. 작을 때는 목록, 일정 추가를 누르면 커져서 큰 폼이 된다.
 private struct DayEventsCard: View {
     @ObservedObject var calendar: CalendarStore
-    let day: Date
+    @Binding var day: Date
+    let month: Date
     let events: [CalEvent]
     @Binding var adding: Bool
 
+    /// 커질 때: 목록은 바로 사라지고, 새 내용은 0.18초 뒤 아래에서 떠오른다.
+    private var swap: AnyTransition {
+        .asymmetric(
+            insertion: .opacity.combined(with: .offset(y: 16))
+                .animation((Motion.reduceMotion ? Animation.easeOut(duration: 0.2) : Animation.spring(response: 0.45, dampingFraction: 0.86)).delay(0.18)),
+            removal: .opacity.animation(.easeOut(duration: 0.08))
+        )
+    }
+
     var body: some View {
+        ZStack(alignment: .topLeading) {
+            if adding {
+                Group {
+                    if calendar.access == .denied {
+                        AddEventLocked(calendar: calendar) { close() }
+                    } else {
+                        AddEventForm(calendar: calendar, day: $day, month: month) { close() }
+                    }
+                }
+                .padding(18)
+                .transition(swap)
+            } else {
+                list
+                    .padding(14)
+                    .transition(swap)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(CardBackground())
+        .clipShape(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
+        // 커진 카드는 그림자를 더 진하게(아래로 24, 번짐 50)
+        .background(
+            RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous)
+                .fill(Theme.card)
+                .shadow(color: .black.opacity(adding ? 0.9 : 0), radius: 25, y: adding ? 24 : 0)
+        )
+        .animation(Motion.ease, value: events.map(\.id))
+    }
+
+    private var list: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Text(adding ? Self.addTitle.string(from: day) : Self.title.string(from: day))
+                Text(Self.title.string(from: day))
                     .font(.suit(14, .bold))
                     .foregroundStyle(Color(hex: 0xE6E6EA))
-                    .contentTransition(.opacity)
                 Spacer(minLength: 0)
-                if !events.isEmpty && !adding {
+                if !events.isEmpty {
                     Text("\(events.count)개")
                         .font(.suit(12, .extrabold))
                         .foregroundStyle(Theme.clipboard)
@@ -377,16 +454,7 @@ private struct DayEventsCard: View {
             }
             .padding(.horizontal, 6)
             .padding(.bottom, 2)
-            if adding {
-                Group {
-                    if calendar.access == .denied {
-                        AddEventLocked(calendar: calendar) { close() }
-                    } else {
-                        AddEventForm(calendar: calendar, day: day) { close() }
-                    }
-                }
-                .transition(.opacity.combined(with: .offset(y: 8)))
-            } else if events.isEmpty {
+            if events.isEmpty {
                 EmptyDay(onAdd: open)
             } else {
                 ScrollView(.vertical, showsIndicators: false) {
@@ -401,11 +469,6 @@ private struct DayEventsCard: View {
                 }
             }
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(CardBackground())
-        .animation(Motion.ease, value: events.map(\.id))
-        .animation(Motion.ease, value: adding)
     }
 
     private func open() {
@@ -415,13 +478,6 @@ private struct DayEventsCard: View {
     }
 
     private func close() { adding = false }
-
-    static let addTitle: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ko_KR")
-        formatter.dateFormat = "M월 d일에 일정 추가"
-        return formatter
-    }()
 
     static let title: DateFormatter = {
         let formatter = DateFormatter()
