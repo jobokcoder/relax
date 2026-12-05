@@ -104,7 +104,7 @@ private struct FilesCard: View {
     }
 }
 
-/// 파일 줄: 밖으로 끌어 꺼낸다(복사본이 그대로 남음). 오른쪽 클릭으로 빼기 · Finder 에서 보기.
+/// 파일 줄: 밖으로 끌어 꺼낸다(보관함 쪽 파일은 그대로 남음). 오른쪽 클릭으로 빼기 · Finder 에서 보기.
 private struct FileRow: View {
     let file: ShelfFile
     let store: ShelfStore

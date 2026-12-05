@@ -216,6 +216,28 @@ final class ShelfStoreTests: XCTestCase {
         try? FileManager.default.removeItem(at: root)
     }
 
+    /// 보관함에 넣기: 복사면 원본이 남고, 이동이면 원본이 보관함 폴더로 옮겨진다.
+    func testShelfAddCopyOrMove() async throws {
+        let store = ShelfStore(root: root)
+        let outside = root.appendingPathComponent("outside", isDirectory: true)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        let kept = outside.appendingPathComponent("복사.txt")
+        let moved = outside.appendingPathComponent("이동.txt")
+        FileManager.default.createFile(atPath: kept.path, contents: Data("a".utf8))
+        FileManager.default.createFile(atPath: moved.path, contents: Data("b".utf8))
+
+        let copied = await store.add([kept], mode: .copy)
+        XCTAssertEqual(copied, 1)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: kept.path))
+
+        let movedCount = await store.add([moved], mode: .move)
+        XCTAssertEqual(movedCount, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: moved.path))
+        let inShelf = store.url(of: store.files[0])
+        XCTAssertEqual(try String(contentsOf: inShelf, encoding: .utf8), "b")
+        XCTAssertEqual(store.files.map(\.name), ["이동.txt", "복사.txt"])
+    }
+
     /// 복사 기록은 최근 3개, 같은 글은 맨 위로 올리고 겹치지 않는다.
     func testClipsKeepRecentThreeWithoutDuplicates() {
         let store = ShelfStore(root: root)

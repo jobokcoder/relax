@@ -148,6 +148,8 @@ private struct ConnectionCard: View {
     @ObservedObject var slack: SlackWatcher
     let onOpenApps: () -> Void
     @AppStorage(NoticeApp.defaultsKey) private var appsRaw = ""
+    @AppStorage(ShelfAddMode.storageKey) private var shelfMode = ShelfAddMode.copy.rawValue
+    @Namespace private var shelfSpace
 
     var body: some View {
         SettingsCard(title: "연결") {
@@ -169,7 +171,7 @@ private struct ConnectionCard: View {
                 }
             }
             Button(action: onOpenApps) {
-                SettingsPill(height: 50) {
+                SettingsPill(height: Self.rowHeight) {
                     AppIconStack()
                     Text("알림 앱")
                         .font(.suit(14, .bold))
@@ -190,11 +192,49 @@ private struct ConnectionCard: View {
             .buttonStyle(PressableStyle())
             .accessibilityLabel("알림 받을 앱 고르기, \(NoticeAppGroup.enabledCount)개 켜짐")
             .id(appsRaw)
+            // 보관함에 넣을 때 복사할지 이동할지
+            row(symbol: "tray.full.fill", color: Theme.file, title: "보관함") {
+                HStack(spacing: 0) {
+                    ForEach(ShelfAddMode.allCases) { mode in
+                        shelfOption(mode)
+                    }
+                }
+                .padding(2)
+                .background(Capsule().fill(Color(hex: 0x0C0C0D)))
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("보관함에 넣을 때")
+            }
+            .help("파일을 보관함에 넣을 때 원본을 남길지(복사) 옮길지(이동)")
         }
     }
 
+    /// 줄 높이: 4줄이 카드에 들어가게 44
+    static let rowHeight: CGFloat = 44
+
+    private func shelfOption(_ mode: ShelfAddMode) -> some View {
+        let selected = shelfMode == mode.rawValue
+        return Button {
+            withAnimation(Motion.ease) { shelfMode = mode.rawValue }
+        } label: {
+            Text(mode.title)
+                .font(.suit(13, .bold))
+                .foregroundStyle(selected ? Theme.textWhite : Theme.textGray)
+                .frame(width: 44, height: 30)
+                .background {
+                    if selected {
+                        Capsule().fill(Theme.pressedTab)
+                            .matchedGeometryEffect(id: "shelfMode", in: shelfSpace)
+                    }
+                }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityLabel(mode == .copy ? "복사, 원본을 남김" : "이동, 원본을 옮김")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
     private func row<Trailing: View>(symbol: String, color: Color, title: String, @ViewBuilder trailing: () -> Trailing) -> some View {
-        SettingsPill(height: 50) {
+        SettingsPill(height: Self.rowHeight) {
             Image(systemName: symbol)
                 .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(.black)

@@ -67,6 +67,26 @@ enum CollapsedNoticeSetting: String, CaseIterable, Identifiable {
     var isOn: Bool { UserDefaults.standard.object(forKey: storageKey) as? Bool ?? true }
 }
 
+/// 보관함에 넣을 때: 복사(원본은 그 자리에 남음, 기본) · 이동(원본을 보관함으로 옮김)
+enum ShelfAddMode: String, CaseIterable, Identifiable {
+    case copy, move
+
+    static let storageKey = "shelf.addMode"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .copy: "복사"
+        case .move: "이동"
+        }
+    }
+
+    nonisolated static var saved: ShelfAddMode {
+        UserDefaults.standard.string(forKey: storageKey).flatMap(Self.init(rawValue:)) ?? .copy
+    }
+}
+
 /// 로그인 시 자동 실행 (설정 3-9). 시스템에 등록된 상태가 기준이라 따로 저장하지 않는다.
 enum LoginItem {
     static var isEnabled: Bool { SMAppService.mainApp.status == .enabled }

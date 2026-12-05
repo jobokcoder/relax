@@ -1,7 +1,7 @@
 import AppKit
 import UniformTypeIdentifiers
 
-/// 임시 보관한 파일. 실제 파일은 앱 지원 폴더 `Shelf/<id>/<이름>` 에 복사해 둔다.
+/// 임시 보관한 파일. 실제 파일은 앱 지원 폴더 `Shelf/<id>/<이름>` 에 복사(설정이 '이동'이면 옮겨) 둔다.
 struct ShelfFile: Codable, Identifiable, Equatable {
     let id: UUID
     let name: String
@@ -113,9 +113,10 @@ final class ShelfStore: ObservableObject {
         filesRoot.appendingPathComponent(file.id.uuidString, isDirectory: true).appendingPathComponent(file.name)
     }
 
-    /// 파일을 복사해 맨 위에 넣는다. 넣은 개수를 돌려준다.
+    /// 파일을 복사(또는 이동)해 맨 위에 넣는다. 넣은 개수를 돌려준다.
+    /// 이동은 원본을 보관함 폴더로 옮긴다. 옮길 수 없으면(읽기 전용 위치 등) 복사로 넣는다.
     @discardableResult
-    func add(_ urls: [URL]) async -> Int {
+    func add(_ urls: [URL], mode: ShelfAddMode = .saved) async -> Int {
         var added: [ShelfFile] = []
         for source in urls where source.isFileURL {
             let item = ShelfFile(
@@ -130,6 +131,9 @@ final class ShelfStore: ObservableObject {
                     try FileManager.default.createDirectory(
                         at: destination.deletingLastPathComponent(), withIntermediateDirectories: true
                     )
+                    if mode == .move, (try? FileManager.default.moveItem(at: source, to: destination)) != nil {
+                        return true
+                    }
                     try FileManager.default.copyItem(at: source, to: destination)
                     return true
                 } catch {
