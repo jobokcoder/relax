@@ -122,8 +122,8 @@ final class NotchViewModel: ObservableObject {
 
     /// 메모 쓰기 영역의 글 높이. 길어지면 패널이 아래로 같이 늘어난다.
     @Published private(set) var memoTextHeight: CGFloat = 0
-    /// 메모 탭 최대 높이(그 뒤로는 쓰기 영역이 스크롤)
-    static let memoMaxPanelHeight: CGFloat = 440
+    /// 메모 탭 최대 높이(사용자가 정함). 그 뒤로는 쓰기 영역이 스크롤된다.
+    static let memoMaxPanelHeight: CGFloat = 430
 
     /// 윗줄 46 + 아래 여백 16 + 카드 안쪽 여백 28 + 쓰기 영역 위 4 + 글 + 한 줄 여유 24
     private var memoPanelHeight: CGFloat {
