@@ -85,7 +85,8 @@ private struct ProgressWave: View {
     static let barGap: CGFloat = 3
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.5)) { context in
+        // 재생 중에는 매 프레임(30fps) 다시 그려서 주황색이 물 차오르듯 매끄럽게 늘어난다.
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !current.isPlaying && scrub == nil)) { context in
             let duration = current.duration
             let played = scrub ?? current.progress(at: context.date) ?? 0
             let position = scrub.map { $0 * (duration ?? 0) } ?? current.position(at: context.date)
@@ -94,18 +95,18 @@ private struct ProgressWave: View {
                 GeometryReader { proxy in
                     let count = max(1, Int((proxy.size.width + Self.barGap) / (Self.barWidth + Self.barGap)))
                     let heights = Self.heights(count: count, seed: current.title + current.artist)
-                    let lit = Int((played * Double(count)).rounded(.down))
-                    HStack(alignment: .center, spacing: Self.barGap) {
-                        ForEach(0..<count, id: \.self) { index in
-                            RoundedRectangle(cornerRadius: Self.barWidth / 2)
-                                .fill(index <= lit && played > 0 ? Theme.accent : Color(hex: hovering ? 0x45454B : 0x38383D))
-                                .frame(width: Self.barWidth, height: heights[index])
-                        }
+                    // 막대 전체 폭(남는 오른쪽 여백 제외)에서 재생한 만큼만 주황 막대를 보여 준다.
+                    let barsWidth = CGFloat(count) * (Self.barWidth + Self.barGap) - Self.barGap
+                    ZStack(alignment: .leading) {
+                        bars(heights, color: Color(hex: hovering ? 0x45454B : 0x38383D))
+                        bars(heights, color: Theme.accent)
+                            .mask(alignment: .leading) {
+                                Rectangle().frame(width: barsWidth * CGFloat(min(1, max(0, played))))
+                            }
                     }
                     .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
                     .contentShape(Rectangle())
-                    .gesture(duration == nil ? nil : seekGesture(width: proxy.size.width))
-                    .animation(scrub == nil ? Motion.ease : nil, value: lit)
+                    .gesture(duration == nil ? nil : seekGesture(width: barsWidth))
                 }
                 .frame(height: 26)
                 .onHover { hovering = $0 && duration != nil }
@@ -119,6 +120,16 @@ private struct ProgressWave: View {
                 guard let duration else { return }
                 let step: TimeInterval = direction == .increment ? 10 : -10
                 music.seek(to: min(duration, max(0, current.position(at: Date()) + step)))
+            }
+        }
+    }
+
+    private func bars(_ heights: [CGFloat], color: Color) -> some View {
+        HStack(alignment: .center, spacing: Self.barGap) {
+            ForEach(heights.indices, id: \.self) { index in
+                RoundedRectangle(cornerRadius: Self.barWidth / 2)
+                    .fill(color)
+                    .frame(width: Self.barWidth, height: heights[index])
             }
         }
     }
