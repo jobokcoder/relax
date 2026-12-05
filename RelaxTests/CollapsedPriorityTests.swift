@@ -243,7 +243,12 @@ final class ShelfStoreTests: XCTestCase {
         XCTAssertEqual(type, .tiff)
         XCTAssertEqual(size.width, 4)
 
-        // 글과 그림이 같이 있으면 글
+        // 브라우저 '이미지 복사'처럼 그림 + 파일 이름 글이면 그림
+        pasteboard.setString("photo.webp", forType: .string)
+        guard case .image? = ShelfStore.content(of: pasteboard) else { return XCTFail("그림이어야 함") }
+
+        // Word 처럼 서식 있는 글 + 그림이면 글
+        pasteboard.setData(Data("{\\rtf1 글}".utf8), forType: .rtf)
         pasteboard.setString("글", forType: .string)
         XCTAssertEqual(ShelfStore.content(of: pasteboard), .text("글"))
 

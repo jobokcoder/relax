@@ -195,18 +195,28 @@ final class ShelfStore: ObservableObject {
     /// 이미지는 이보다 크면 모으지 않는다(메모리 보호).
     static let imageByteLimit = 25 * 1024 * 1024
 
-    /// 클립보드에서 기록할 내용을 고른다. 파일 → 텍스트 → 이미지 순서.
-    /// (Word 처럼 글과 그림을 같이 올리는 앱이 있어서 글을 이미지보다 먼저 본다.)
+    /// 클립보드에서 기록할 내용을 고른다: 파일 → 이미지 → 텍스트.
+    /// 브라우저의 '이미지 복사'는 그림과 함께 파일 이름 글도 올리므로 그림을 먼저 본다.
+    /// 다만 Word · Pages 처럼 서식 있는 글(RTF)이 같이 있으면 글을 복사한 것이라 글로 본다.
     static func content(of pasteboard: NSPasteboard) -> ClipItem.Content? {
         if let urls = pasteboard.readObjects(
             forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]
         ) as? [URL], !urls.isEmpty {
             return .files(urls)
         }
+        let types = pasteboard.types ?? []
+        let isRichText = types.contains(.rtf) || types.contains(.rtfd)
+        if !isRichText, let image = image(in: pasteboard) {
+            return image
+        }
         if let text = pasteboard.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines),
            !text.isEmpty {
             return .text(text)
         }
+        return image(in: pasteboard)
+    }
+
+    private static func image(in pasteboard: NSPasteboard) -> ClipItem.Content? {
         for type in [NSPasteboard.PasteboardType.png, .tiff] {
             guard let data = pasteboard.data(forType: type), data.count <= imageByteLimit,
                   let rep = NSBitmapImageRep(data: data) else { continue }
@@ -219,7 +229,10 @@ final class ShelfStore: ObservableObject {
     func recopy(_ clip: ClipItem) {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
-        if !clip.snapshot.isEmpty {
+        if case let .files(urls) = clip.content {
+            // 파일은 Finder 가 확실히 받는 방식으로 올린다.
+            pasteboard.writeObjects(urls as [NSURL])
+        } else if !clip.snapshot.isEmpty {
             // 복사할 때와 똑같이 되돌려 놓는다(원래 앱이 올린 모든 종류).
             let items = clip.snapshot.map { entry -> NSPasteboardItem in
                 let item = NSPasteboardItem()
