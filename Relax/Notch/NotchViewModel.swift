@@ -4,7 +4,7 @@ import SwiftUI
 
 /// 펼친 패널의 탭
 enum NotchTab: String, CaseIterable, Identifiable {
-    case home, shelf, timer
+    case home, shelf, memo, timer
 
     var id: String { rawValue }
 
@@ -12,6 +12,7 @@ enum NotchTab: String, CaseIterable, Identifiable {
         switch self {
         case .home: "홈"
         case .shelf: "보관함"
+        case .memo: "메모"
         case .timer: "타이머"
         }
     }
@@ -19,7 +20,7 @@ enum NotchTab: String, CaseIterable, Identifiable {
     /// 탭별 펼친 패널 높이 (개발 지시문 2-3)
     var panelHeight: CGFloat {
         switch self {
-        case .home, .shelf: 256
+        case .home, .shelf, .memo: 256
         case .timer: 254
         }
     }

@@ -1,7 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 보관함 탭 (개발 지시문 3-5): 임시 보관(노랑) · 복사 기록(파랑) · 빠른 메모(강조색), 같은 폭 3칸.
+/// 보관함 탭 (개발 지시문 3-5): 임시 보관(노랑) · 복사 기록(파랑), 같은 폭 2칸.
+/// 빠른 메모는 사용자 요청으로 따로 '메모' 탭이 되었다(MemoTabView).
 struct ShelfTabView: View {
     @ObservedObject var store: ShelfStore
 
@@ -11,8 +12,6 @@ struct ShelfTabView: View {
                 .modifier(RiseIn(index: 0))
             ClipsCard(store: store)
                 .modifier(RiseIn(index: 1))
-            MemoCard(store: store)
-                .modifier(RiseIn(index: 2))
         }
     }
 }
@@ -20,7 +19,7 @@ struct ShelfTabView: View {
 // MARK: 카드 틀
 
 /// 카드 틀: 머리(색 원 30 + 제목 15/800) + 줄들
-private struct ShelfCard<Content: View>: View {
+struct ShelfCard<Content: View>: View {
     let title: String
     let symbol: String
     let color: Color
@@ -50,7 +49,7 @@ private struct ShelfCard<Content: View>: View {
 }
 
 /// 알약 줄 (높이 38, #232326, 마우스를 올리면 조금 밝게)
-private struct PillRow<Content: View>: View {
+struct PillRow<Content: View>: View {
     var fill: Color? = nil
     @ViewBuilder let content: Content
     @State private var hovering = false
@@ -74,7 +73,7 @@ private struct PillRow<Content: View>: View {
 }
 
 /// 빈 상태 한 줄 (3-11)
-private struct EmptyLine: View {
+struct EmptyLine: View {
     let text: String
 
     var body: some View {
@@ -201,71 +200,6 @@ private struct ClipLeading: View {
     }
 }
 
-// MARK: 빠른 메모
-
-private struct MemoCard: View {
-    @ObservedObject var store: ShelfStore
-    @State private var draft = ""
-
-    var body: some View {
-        ShelfCard(title: "빠른 메모", symbol: "pencil", color: Theme.accent) {
-            // 입력칸은 늘 열려 있다. Enter 또는 강조색 원 버튼으로 저장.
-            HStack(spacing: 0) {
-                TextField("", text: $draft, prompt: Text("한 줄 메모").foregroundStyle(Color(hex: 0x8E8E95)))
-                    .textFieldStyle(.plain)
-                    .font(.suit(14, .semibold))
-                    .padding(.leading, 16)
-                    .onSubmit(save)
-                    .accessibilityLabel("한 줄 메모")
-                Button(action: save) {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 13, weight: .heavy))
-                        .foregroundStyle(.black)
-                        .frame(width: 32, height: 32)
-                        .background(Circle().fill(Theme.accent))
-                        .shadow(color: Theme.accent.opacity(0.7), radius: 6, y: 6)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(PressableStyle())
-                .padding(.trailing, 3)
-                .accessibilityLabel("메모 저장")
-            }
-            .frame(height: 38)
-            .background(
-                Capsule()
-                    .fill(Color(hex: 0x0C0C0D))
-                    .overlay(Capsule().strokeBorder(Theme.pressedTab, lineWidth: 1.5))
-            )
-
-            if store.memos.isEmpty {
-                EmptyLine(text: "적은 메모가 여기 남아요")
-            }
-            ForEach(store.memos.prefix(2)) { memo in
-                PillRow {
-                    Circle().fill(Theme.accent).frame(width: 6, height: 6)
-                    Text(memo.text)
-                        .font(.suit(14, .semibold))
-                        .lineLimit(1)
-                }
-                .contextMenu {
-                    Button("복사") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(memo.text, forType: .string)
-                    }
-                    Button("지우기", role: .destructive) { store.removeMemo(memo) }
-                }
-                .transition(.opacity.combined(with: .move(edge: .top)))
-            }
-        }
-        .animation(Motion.ease, value: store.memos)
-    }
-
-    private func save() {
-        store.addMemo(draft)
-        draft = ""
-    }
-}
-
 #Preview("보관함 · 빈 상태") {
     ShelfTabView(store: ShelfStore(root: FileManager.default.temporaryDirectory.appendingPathComponent("preview-empty")))
         .frame(width: 748, height: 194)
@@ -276,7 +210,6 @@ private struct MemoCard: View {
 #Preview("보관함 · 채운 상태") {
     let store = ShelfStore(root: FileManager.default.temporaryDirectory.appendingPathComponent("preview-filled"))
     store.addClip("복사한 글 예시")
-    store.addMemo("메모 예시")
     return ShelfTabView(store: store)
         .frame(width: 748, height: 194)
         .padding()

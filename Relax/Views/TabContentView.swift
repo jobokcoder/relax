@@ -15,6 +15,8 @@ struct TabContentView: View {
             }
         case .shelf:
             ShelfTabView(store: shelf)
+        case .memo:
+            MemoTabView(store: shelf)
         case .timer:
             TimerTabView(engine: timer)
         }
