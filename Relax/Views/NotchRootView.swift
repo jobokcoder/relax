@@ -29,8 +29,10 @@ struct NotchRootView: View {
                 .onTapGesture { model.tapCollapsed() }
 
             if !model.isExpanded && model.activity != .none {
-                CollapsedContentView(activity: model.activity, timer: timer)
-                    .frame(width: Metrics.collapsedWidth, height: model.collapsedHeight)
+                CollapsedContentView(
+                    activity: model.activity, timer: timer, calendar: model.calendar, wingHeight: model.collapsedHeight
+                )
+                    .frame(width: Metrics.collapsedWidth, height: model.collapsedContentHeight, alignment: .top)
                     .id(activityKey)
                     // 안쪽 내용은 0.45초 뒤 페이드와 확대로 들어온다.
                     .transition(.asymmetric(
@@ -67,17 +69,17 @@ struct NotchRootView: View {
 }
 
 #Preview("접힘 · 실제 노치") {
-    NotchRootView(model: NotchViewModel(geometry: .previewHardware, timer: TimerEngine(), shelf: ShelfStore()))
+    NotchRootView(model: NotchViewModel(geometry: .previewHardware, timer: TimerEngine(), shelf: ShelfStore(), calendar: CalendarStore()))
         .background(Color(hex: 0xE9EBEF))
 }
 
 #Preview("접힘 · 가상 노치") {
-    NotchRootView(model: NotchViewModel(geometry: .previewVirtual, timer: TimerEngine(), shelf: ShelfStore()))
+    NotchRootView(model: NotchViewModel(geometry: .previewVirtual, timer: TimerEngine(), shelf: ShelfStore(), calendar: CalendarStore()))
         .background(Color(hex: 0xE9EBEF))
 }
 
 #Preview("펼침") {
-    let model = NotchViewModel(geometry: .previewHardware, timer: TimerEngine(), shelf: ShelfStore())
+    let model = NotchViewModel(geometry: .previewHardware, timer: TimerEngine(), shelf: ShelfStore(), calendar: CalendarStore())
     model.expand()
     return NotchRootView(model: model)
         .background(Color(hex: 0xE9EBEF))

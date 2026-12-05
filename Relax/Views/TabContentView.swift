@@ -1,19 +1,18 @@
 import SwiftUI
 
-/// 탭별 카드 배치. 홈은 아직 카드 자리만 둔다(4~5단계에서 채움).
+/// 탭별 카드 배치
 struct TabContentView: View {
     let tab: NotchTab
     let timer: TimerEngine
     let shelf: ShelfStore
+    let calendar: CalendarStore
+    var onOpenCalendar: () -> Void = {}
     var onMemoTextHeight: (CGFloat) -> Void = { _ in }
 
     var body: some View {
         switch tab {
         case .home:
-            // 카드 3칸 고정, 폭 비율 1.6 : 1.25 : 0.55
-            RatioRow(ratios: [1.6, 1.25, 0.55]) { index in
-                EmptyCard(label: ["음악", "날짜", "거울"][index], index: index)
-            }
+            HomeTabView(calendar: calendar, onOpenCalendar: onOpenCalendar)
         case .shelf:
             ShelfTabView(store: shelf)
         case .memo:
@@ -94,7 +93,7 @@ struct RiseIn: ViewModifier {
 }
 
 #Preview("홈 탭 카드") {
-    TabContentView(tab: .home, timer: TimerEngine(), shelf: ShelfStore())
+    TabContentView(tab: .home, timer: TimerEngine(), shelf: ShelfStore(), calendar: CalendarStore())
         .frame(width: 748, height: 194)
         .padding()
         .background(.black)

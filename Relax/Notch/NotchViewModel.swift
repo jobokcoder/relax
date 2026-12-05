@@ -34,6 +34,11 @@ final class NotchViewModel: ObservableObject {
     let geometry: NotchGeometry
     let timer: TimerEngine
     let shelf: ShelfStore
+    let calendar: CalendarStore
+
+    /// 홈에서 날짜 카드를 눌러 달력을 보고 있는 상태 (3-4)
+    @Published private(set) var showingCalendar = false
+    static let calendarPanelHeight: CGFloat = 342
 
     /// 파일을 끌고 노치 근처에 와서 '끌어다 놓기' 패널이 열린 상태 (3-7)
     @Published private(set) var isDropping = false
@@ -46,6 +51,7 @@ final class NotchViewModel: ObservableObject {
     /// 알림이 나타날 때 아래로 살짝 튀는 만큼(pt)
     @Published private(set) var nudge: CGFloat = 0
     private var timerObserver: AnyCancellable?
+    private var calendarObserver: AnyCancellable?
     /// 가상 노치에서 마우스가 올라와 6 → 32 로 커진 상태
     @Published private(set) var isPeeking = false
     @Published var tab: NotchTab {
@@ -60,10 +66,11 @@ final class NotchViewModel: ObservableObject {
     private let expandDelay: TimeInterval = 0.15
     private let collapseDelay: TimeInterval = 0.4
 
-    init(geometry: NotchGeometry, timer: TimerEngine, shelf: ShelfStore) {
+    init(geometry: NotchGeometry, timer: TimerEngine, shelf: ShelfStore, calendar: CalendarStore) {
         self.geometry = geometry
         self.timer = timer
         self.shelf = shelf
+        self.calendar = calendar
         let saved = UserDefaults.standard.string(forKey: Self.lastTabKey)
         tab = saved.flatMap(NotchTab.init(rawValue:)) ?? .home
         activity = CollapsedPriority.resolve(currentInputs)
@@ -71,13 +78,21 @@ final class NotchViewModel: ObservableObject {
         timerObserver = timer.objectWillChange
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.refreshActivity() }
+        calendarObserver = calendar.$soonEvent
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.refreshActivity() }
     }
 
     // MARK: 접힌 노치 상태
 
     private var currentInputs: CollapsedInputs {
-        // 일정 · Slack · 음악은 4~6단계에서 연결한다.
-        CollapsedInputs(timerDone: timer.doneAlert, timerRunning: timer.isRunning)
+        // Slack · 음악은 5~6단계에서 연결한다.
+        CollapsedInputs(
+            timerDone: timer.doneAlert,
+            eventSoon: calendar.soonEvent != nil,
+            timerRunning: timer.isRunning
+        )
     }
 
     func refreshActivity() {
@@ -107,6 +122,10 @@ final class NotchViewModel: ObservableObject {
         case .timerDone, .timerRunning:
             timer.acknowledgeDone()
             tab = .timer
+        case .eventSoon:
+            // 일정 알림을 누르면 달력으로 바로 간다.
+            tab = .home
+            showingCalendar = true
         default:
             break
         }
@@ -116,6 +135,7 @@ final class NotchViewModel: ObservableObject {
     /// 펼친 패널 높이: 타이머가 끝난 화면은 232
     var panelHeight: CGFloat {
         if isDropping { return 226 }
+        if tab == .home && showingCalendar { return Self.calendarPanelHeight }
         if tab == .memo { return memoPanelHeight }
         return tab == .timer && timer.isDone ? 232 : tab.panelHeight
     }
@@ -221,6 +241,8 @@ final class NotchViewModel: ObservableObject {
     func expand() {
         cancel(&expandWork)
         guard !isExpanded else { return }
+        // 설정에서 캘린더 권한을 켜고 돌아왔을 수 있다.
+        calendar.recheckAccess()
         withAnimation(Motion.expand) { isExpanded = true }
     }
 
@@ -231,11 +253,24 @@ final class NotchViewModel: ObservableObject {
             isExpanded = false
             isPeeking = false
         }
+        // 다음에 펼치면 홈 카드부터 보여 준다.
+        showingCalendar = false
+    }
+
+    func openCalendar() {
+        withAnimation(Motion.expand) { showingCalendar = true }
+    }
+
+    func closeCalendar() {
+        withAnimation(Motion.expand) { showingCalendar = false }
     }
 
     func select(_ newTab: NotchTab) {
         guard newTab != tab else { return }
-        withAnimation(Motion.expand) { tab = newTab }
+        withAnimation(Motion.expand) {
+            tab = newTab
+            showingCalendar = false
+        }
     }
 
     // MARK: 파일 끌어다 놓기 (3-7)

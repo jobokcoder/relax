@@ -4,15 +4,32 @@ import SwiftUI
 struct CollapsedContentView: View {
     let activity: CollapsedActivity
     @ObservedObject var timer: TimerEngine
+    @ObservedObject var calendar: CalendarStore
+    /// 날개 줄 높이(카메라 노치 높이와 같음)
+    var wingHeight: CGFloat = Metrics.collapsedHeight
 
     var body: some View {
-        HStack(spacing: 0) {
-            left
-            Spacer(minLength: 0)
-            right
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                left
+                Spacer(minLength: 0)
+                right
+            }
+            .padding(.leading, activity == .eventSoon ? 16 : 12)
+            .padding(.trailing, activity == .timerDone ? 8 : (activity == .eventSoon ? 16 : 12))
+            .frame(height: wingHeight)
+
+            // 두 줄 알림: 카메라 아래 줄에 제목
+            if activity == .eventSoon, let event = calendar.soonEvent {
+                Text(event.title)
+                    .font(.suit(13, .bold))
+                    .foregroundStyle(Theme.textWhite)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .padding(.horizontal, 24)
+                    .frame(maxHeight: .infinity)
+            }
         }
-        .padding(.leading, 12)
-        .padding(.trailing, activity == .timerDone ? 8 : 12)
     }
 
     @ViewBuilder private var left: some View {
@@ -22,6 +39,13 @@ struct CollapsedContentView: View {
             TickRow(count: 12, lit: timer.collapsedTicksOn)
         case .timerDone:
             TickRow(count: 8, lit: 8)
+        case .eventSoon:
+            Image(systemName: "calendar")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(.black)
+                .frame(width: 20, height: 20)
+                .background(Circle().fill(Theme.clipboard))
+                .accessibilityHidden(true)
         default:
             EmptyView()
         }
@@ -45,6 +69,15 @@ struct CollapsedContentView: View {
                 .frame(height: 22)
                 .background(Capsule().fill(Theme.accent))
                 .accessibilityLabel("타이머 끝, 누르면 타이머 탭")
+        case .eventSoon:
+            if let event = calendar.soonEvent {
+                Text("\(calendar.minutesUntil(event))분 뒤")
+                    .font(.suit(13, .bold))
+                    .foregroundStyle(Theme.clipboard)
+                    .contentTransition(.numericText(countsDown: true))
+                    .animation(Motion.ease, value: calendar.minutesUntil(event))
+                    .accessibilityLabel("\(calendar.minutesUntil(event))분 뒤 \(event.title)")
+            }
         default:
             EmptyView()
         }

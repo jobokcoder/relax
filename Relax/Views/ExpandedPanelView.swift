@@ -8,6 +8,9 @@ struct ExpandedPanelView: View {
         if model.isDropping {
             DropPanelView(model: model)
                 .transition(.opacity.animation(Motion.ease))
+        } else if model.tab == .home && model.showingCalendar {
+            CalendarPanelView(calendar: model.calendar) { model.closeCalendar() }
+                .transition(.opacity.animation(Motion.ease))
         } else {
             tabs
         }
@@ -24,9 +27,11 @@ struct ExpandedPanelView: View {
             .padding(.horizontal, 4)
             .frame(height: Metrics.topRowHeight)
 
-            TabContentView(tab: model.tab, timer: model.timer, shelf: model.shelf) { height in
-                model.setMemoTextHeight(height)
-            }
+            TabContentView(
+                tab: model.tab, timer: model.timer, shelf: model.shelf, calendar: model.calendar,
+                onOpenCalendar: { model.openCalendar() },
+                onMemoTextHeight: { model.setMemoTextHeight($0) }
+            )
                 .id(model.tab)
                 .transition(.opacity.animation(Motion.ease))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
