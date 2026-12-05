@@ -220,11 +220,41 @@ final class ShelfStoreTests: XCTestCase {
     func testClipsKeepRecentThreeWithoutDuplicates() {
         let store = ShelfStore(root: root)
         for text in ["a", "b", "c", "d"] { store.addClip(text) }
-        XCTAssertEqual(store.clips.map(\.text), ["d", "c", "b"])
+        XCTAssertEqual(store.clips.map(\.title), ["d", "c", "b"])
         store.addClip("b")
-        XCTAssertEqual(store.clips.map(\.text), ["b", "d", "c"])
+        XCTAssertEqual(store.clips.map(\.title), ["b", "d", "c"])
         store.addClip("   ")
         XCTAssertEqual(store.clips.count, 3)
+    }
+
+    /// 이미지 · 파일도 모으고, 클립보드에서는 파일 → 글 → 이미지 순서로 고른다.
+    func testImageAndFileClips() {
+        let pasteboard = NSPasteboard(name: .init("relax-test-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+
+        let image = NSImage(size: NSSize(width: 4, height: 3), flipped: false) { rect in
+            NSColor.orange.setFill(); rect.fill(); return true
+        }
+        pasteboard.clearContents()
+        pasteboard.setData(image.tiffRepresentation!, forType: .tiff)
+        guard case let .image(_, type, size)? = ShelfStore.content(of: pasteboard) else {
+            return XCTFail("이미지를 못 읽음")
+        }
+        XCTAssertEqual(type, .tiff)
+        XCTAssertEqual(size.width, 4)
+
+        // 글과 그림이 같이 있으면 글
+        pasteboard.setString("글", forType: .string)
+        XCTAssertEqual(ShelfStore.content(of: pasteboard), .text("글"))
+
+        let url = URL(fileURLWithPath: "/tmp/보고서.pdf")
+        pasteboard.clearContents()
+        pasteboard.writeObjects([url as NSURL])
+        XCTAssertEqual(ShelfStore.content(of: pasteboard), .files([url]))
+
+        let store = ShelfStore(root: root)
+        store.addClip(.files([url, URL(fileURLWithPath: "/tmp/b.txt")]))
+        XCTAssertEqual(store.clips.first?.title, "보고서.pdf 외 1개")
     }
 
     /// 비밀번호 관리자가 표시한 항목은 저장하지 않는다.

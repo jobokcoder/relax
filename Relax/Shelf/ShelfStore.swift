@@ -9,10 +9,46 @@ struct ShelfFile: Codable, Identifiable, Equatable {
     let added: Date
 }
 
-/// 복사 기록 한 줄 (메모리에만 둔다 — 복사한 글은 민감할 수 있어서 디스크에 남기지 않음)
+/// 복사 기록 한 줄: 텍스트 · 이미지 · 파일.
+/// 메모리에만 둔다 — 복사한 내용은 민감할 수 있어서 디스크에 남기지 않음.
 struct ClipItem: Identifiable, Equatable {
+    enum Content: Equatable {
+        case text(String)
+        /// 원본 데이터와 그 종류(png · tiff), 픽셀 크기
+        case image(Data, NSPasteboard.PasteboardType, CGSize)
+        /// 파일은 내용이 아니라 위치만 기억한다.
+        case files([URL])
+    }
+
     let id = UUID()
-    let text: String
+    let content: Content
+    /// 이미지 미리보기(한 번만 만든다)
+    let thumbnail: NSImage?
+
+    init(_ content: Content) {
+        self.content = content
+        if case let .image(data, _, _) = content {
+            thumbnail = NSImage(data: data)
+        } else {
+            thumbnail = nil
+        }
+    }
+
+    static func == (lhs: ClipItem, rhs: ClipItem) -> Bool { lhs.id == rhs.id }
+
+    /// 줄에 보일 한 줄 글
+    var title: String {
+        switch content {
+        case let .text(text):
+            text.replacingOccurrences(of: "\n", with: " ")
+        case let .image(_, _, size):
+            "이미지 \(Int(size.width))×\(Int(size.height))"
+        case let .files(urls):
+            urls.count == 1
+                ? urls[0].lastPathComponent
+                : "\(urls[0].lastPathComponent) 외 \(urls.count - 1)개"
+        }
+    }
 }
 
 struct Memo: Codable, Identifiable, Equatable {
@@ -124,17 +160,53 @@ final class ShelfStore: ObservableObject {
 
     func addClip(_ raw: String) {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, clips.first?.text != text else { return }
-        clips.removeAll { $0.text == text }
-        clips.insert(ClipItem(text: text), at: 0)
+        guard !text.isEmpty else { return }
+        addClip(.text(text))
+    }
+
+    /// 같은 내용이 이미 있으면 맨 위로 올린다.
+    func addClip(_ content: ClipItem.Content) {
+        guard clips.first?.content != content else { return }
+        clips.removeAll { $0.content == content }
+        clips.insert(ClipItem(content), at: 0)
         if clips.count > Self.clipLimit { clips.removeLast(clips.count - Self.clipLimit) }
+    }
+
+    /// 이미지는 이보다 크면 모으지 않는다(메모리 보호).
+    static let imageByteLimit = 25 * 1024 * 1024
+
+    /// 클립보드에서 기록할 내용을 고른다. 파일 → 텍스트 → 이미지 순서.
+    /// (Word 처럼 글과 그림을 같이 올리는 앱이 있어서 글을 이미지보다 먼저 본다.)
+    static func content(of pasteboard: NSPasteboard) -> ClipItem.Content? {
+        if let urls = pasteboard.readObjects(
+            forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]
+        ) as? [URL], !urls.isEmpty {
+            return .files(urls)
+        }
+        if let text = pasteboard.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !text.isEmpty {
+            return .text(text)
+        }
+        for type in [NSPasteboard.PasteboardType.png, .tiff] {
+            guard let data = pasteboard.data(forType: type), data.count <= imageByteLimit,
+                  let rep = NSBitmapImageRep(data: data) else { continue }
+            return .image(data, type, CGSize(width: rep.pixelsWide, height: rep.pixelsHigh))
+        }
+        return nil
     }
 
     /// 누르면 다시 복사: 줄이 1.6초 동안 파랗게 "다시 복사했어요"
     func recopy(_ clip: ClipItem) {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
-        pasteboard.setString(clip.text, forType: .string)
+        switch clip.content {
+        case let .text(text):
+            pasteboard.setString(text, forType: .string)
+        case let .image(data, type, _):
+            pasteboard.setData(data, forType: type)
+        case let .files(urls):
+            pasteboard.writeObjects(urls as [NSURL])
+        }
         // 우리가 쓴 것은 새 기록으로 치지 않는다.
         lastChangeCount = pasteboard.changeCount
         recopiedID = clip.id
@@ -162,8 +234,8 @@ final class ShelfStore: ObservableObject {
         guard pasteboard.changeCount != lastChangeCount else { return }
         lastChangeCount = pasteboard.changeCount
         guard Self.shouldRecord(types: pasteboard.types ?? []),
-              let text = pasteboard.string(forType: .string) else { return }
-        addClip(text)
+              let content = Self.content(of: pasteboard) else { return }
+        addClip(content)
     }
 
     // MARK: 빠른 메모

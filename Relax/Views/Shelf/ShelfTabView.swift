@@ -153,7 +153,8 @@ private struct ClipsCard: View {
                 let done = store.recopiedID == clip.id
                 Button { store.recopy(clip) } label: {
                     PillRow(fill: done ? Theme.clipboard : nil) {
-                        Text(done ? "다시 복사했어요" : clip.text.replacingOccurrences(of: "\n", with: " "))
+                        ClipLeading(clip: clip, done: done)
+                        Text(done ? "다시 복사했어요" : clip.title)
                             .font(.suit(14, .semibold))
                             .foregroundStyle(done ? Color.black : Theme.textWhite)
                             .lineLimit(1)
@@ -166,11 +167,37 @@ private struct ClipsCard: View {
                     .animation(Motion.ease, value: done)
                 }
                 .buttonStyle(PressableStyle())
-                .accessibilityLabel("\(clip.text) 다시 복사")
+                .accessibilityLabel("\(clip.title) 다시 복사")
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
         .animation(Motion.ease, value: store.clips)
+    }
+}
+
+/// 이미지는 작은 미리보기, 파일은 파일 아이콘. 텍스트는 없음.
+private struct ClipLeading: View {
+    let clip: ClipItem
+    let done: Bool
+
+    var body: some View {
+        switch clip.content {
+        case .text:
+            EmptyView()
+        case .image:
+            if let thumbnail = clip.thumbnail {
+                Image(nsImage: thumbnail)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: 24, height: 24)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .padding(.leading, -6)
+            }
+        case let .files(urls):
+            Image(systemName: urls.count > 1 ? "doc.on.doc.fill" : (urls[0].hasDirectoryPath ? "folder" : "doc"))
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(done ? Color.black : Theme.clipboard)
+        }
     }
 }
 
