@@ -29,7 +29,8 @@ struct CollapsedContentView: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .padding(.horizontal, 24)
-                    .frame(maxHeight: .infinity)
+                    .padding(.top, 2)
+                    .frame(maxHeight: .infinity, alignment: .top)
             }
             // Slack: 카메라 아래 줄에 [보낸 사람] · [메시지 첫 줄], 아래 가장자리 보라 줄이 5초 동안 줄어든다.
             if activity == .slack, let message = slack.showing {
@@ -39,12 +40,16 @@ struct CollapsedContentView: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .padding(.horizontal, 24)
-                    .frame(maxHeight: .infinity)
-                    .overlay(alignment: .bottom) {
-                        SlackCountdownLine(id: message.id)
-                            .padding(.horizontal, 40)
-                            .padding(.bottom, 7)
-                    }
+                    .padding(.top, 2)
+                    .frame(maxHeight: .infinity, alignment: .top)
+            }
+        }
+        // 보라 줄은 글과 따로, 노치 맨 아래 가장자리에 둔다.
+        .overlay(alignment: .bottom) {
+            if activity == .slack, let message = slack.showing {
+                SlackCountdownLine(id: message.id)
+                    .padding(.horizontal, 40)
+                    .padding(.bottom, 5)
             }
         }
     }
