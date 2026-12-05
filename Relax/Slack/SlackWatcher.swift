@@ -9,6 +9,15 @@ struct SlackMessage: Equatable, Identifiable {
     let sender: String
     let text: String
     let date: Date
+    /// 알림의 대화 위치(팀 · 채널). 있으면 누를 때 그 대화로 바로 간다.
+    var teamID: String? = nil
+    var channelID: String? = nil
+
+    /// slack://channel?team=T…&id=C…
+    var deepLink: URL? {
+        guard let teamID, let channelID else { return nil }
+        return URL(string: "slack://channel?team=\(teamID)&id=\(channelID)")
+    }
 }
 
 /// Slack 멘션 · DM 알림 (개발 지시문 3-1 · 6단계, 사용자 선택: B 맥 알림 기록 읽기).
@@ -80,7 +89,9 @@ final class SlackWatcher: ObservableObject {
     /// 접힌 노치의 Slack 알림을 눌렀을 때: Slack 앱을 앞으로 가져온다.
     func openSlack() {
         hideWork?.cancel()
+        let link = showing?.deepLink
         showing = nil
+        if let link, NSWorkspace.shared.open(link) { return }
         if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.slackBundleID) {
             NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
         }
@@ -163,7 +174,14 @@ final class SlackWatcher: ObservableObject {
         // 채널 알림은 제목이 채널, 부제목이 보낸 사람인 경우가 있다.
         let sender = subtitle.isEmpty ? title : subtitle
         guard !sender.isEmpty || !firstLine.isEmpty else { return nil }
-        return SlackMessage(id: id, sender: sender.isEmpty ? "Slack" : sender, text: firstLine, date: date)
+        // req.iden 은 "팀|채널|…" 모양이다. 채널(C · D · G 로 시작)이 있으면 바로가기를 만든다.
+        let parts = ((request["iden"] as? String) ?? "").split(separator: "|").map(String.init)
+        let team = parts.first { $0.hasPrefix("T") }
+        let channel = parts.dropFirst().first { ["C", "D", "G"].contains($0.prefix(1)) && $0.count >= 9 }
+        return SlackMessage(
+            id: id, sender: sender.isEmpty ? "Slack" : sender, text: firstLine, date: date,
+            teamID: team, channelID: channel
+        )
     }
 
     private func writeDebugStatus() {
@@ -171,12 +189,34 @@ final class SlackWatcher: ObservableObject {
         let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("com.jobokcoder.relax", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let text = "access=\(access) lastRecordID=\(lastRecordID.map(String.init) ?? "nil") showing=\(showing?.sender ?? "-")\n"
+        if let showing { lastShownDebug = "\(showing.sender) · \(showing.text)" }
+        let text = "access=\(access) lastRecordID=\(lastRecordID.map(String.init) ?? "nil") showing=\(showing?.sender ?? "-") lastShown=\(lastShownDebug)\n"
+            + Self.debugLatestSlackRecord()
         try? text.write(to: folder.appendingPathComponent("slack-status.txt"), atomically: true, encoding: .utf8)
         #endif
     }
 
     #if DEBUG
+    private var lastShownDebug = "-"
+
+    /// 화면 확인용: 가장 최근 Slack 알림 내용(plist 의 req 키와 값 앞부분)
+    nonisolated static func debugLatestSlackRecord() -> String {
+        var db: OpaquePointer?
+        guard sqlite3_open_v2(databaseURL.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, let db else { return "" }
+        defer { sqlite3_close(db) }
+        var statement: OpaquePointer?
+        let sql = "SELECT r.rec_id, r.data FROM record r JOIN app a ON a.app_id = r.app_id WHERE a.identifier = ? ORDER BY r.rec_id DESC LIMIT 1"
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { return "prepare failed\n" }
+        defer { sqlite3_finalize(statement) }
+        sqlite3_bind_text(statement, 1, slackBundleID, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
+        guard sqlite3_step(statement) == SQLITE_ROW, let blob = sqlite3_column_blob(statement, 1) else { return "no slack record\n" }
+        let data = Data(bytes: blob, count: Int(sqlite3_column_bytes(statement, 1)))
+        let plist = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any]
+        let request = plist?["req"] as? [String: Any] ?? [:]
+        let pairs = request.map { "\($0.key)=\(String(describing: $0.value).prefix(40))" }.sorted().joined(separator: " | ")
+        return "latest rec=\(sqlite3_column_int64(statement, 0)) top=\(plist?.keys.sorted() ?? []) req: \(pairs)\n"
+    }
+
     func debugShow(_ message: SlackMessage) { show(message) }
     #endif
 }
