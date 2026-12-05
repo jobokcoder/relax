@@ -83,6 +83,8 @@ private struct ProgressWave: View {
 
     static let barWidth: CGFloat = 3
     static let barGap: CGFloat = 3
+    /// 주황색 끝이 번지는 폭
+    static let fillEdge: CGFloat = 10
 
     var body: some View {
         // 재생 중에는 매 프레임(30fps) 다시 그려서 주황색이 물 차오르듯 매끄럽게 늘어난다.
@@ -101,8 +103,16 @@ private struct ProgressWave: View {
                         bars(heights, color: Color(hex: hovering ? 0x45454B : 0x38383D))
                         bars(heights, color: Theme.accent)
                             .mask(alignment: .leading) {
-                                Rectangle().frame(width: barsWidth * CGFloat(min(1, max(0, played))))
+                                // 끝을 칼같이 자르지 않고 그라데이션으로 번지게 해서, 점 단위로 늘어나도 매끄럽게 보인다.
+                                HStack(spacing: 0) {
+                                    Rectangle()
+                                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                                        .frame(width: Self.fillEdge)
+                                }
+                                .frame(width: barsWidth * CGFloat(min(1, max(0, played))) + Self.fillEdge)
+                                .offset(x: -Self.fillEdge / 2)
                             }
+                            .opacity(played > 0 ? 1 : 0)
                     }
                     .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
                     .contentShape(Rectangle())

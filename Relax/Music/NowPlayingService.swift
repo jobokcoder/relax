@@ -163,9 +163,14 @@ final class NowPlayingService: ObservableObject {
             artwork = nil
         }
         var merged = next
-        if Date() < seekHoldUntil, let current, current.title == next.title {
-            merged.elapsed = current.elapsed
-            merged.elapsedAt = current.elapsedAt
+        if let current, current.title == next.title, current.isPlaying == next.isPlaying {
+            // 옮긴 직후이거나, 앱이 계산한 위치와 1.5초 안쪽으로만 다르면 기준을 그대로 둔다.
+            // (매번 기준을 바꾸면 막대가 앞뒤로 조금씩 흔들려 보인다)
+            let drift = abs(current.position(at: next.elapsedAt) - next.elapsed)
+            if Date() < seekHoldUntil || drift < 1.5 {
+                merged.elapsed = current.elapsed
+                merged.elapsedAt = current.elapsedAt
+            }
         }
         if merged != current { current = merged }
         updateCollapsed()
