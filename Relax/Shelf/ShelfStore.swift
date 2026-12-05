@@ -154,6 +154,40 @@ final class ShelfStore: ObservableObject {
         saveFiles()
     }
 
+    /// 밖으로 꺼낸 뒤 할 일
+    enum DragOutAction: Equatable {
+        /// 그대로 둔다(복사 설정이거나 취소함)
+        case keep
+        /// 받는 쪽이 파일을 옮겨 갔다 → 목록에서만 뺀다
+        case forget
+        /// 받는 쪽이 복사해 갔다 → 받는 쪽이 다 읽을 시간을 두고 보관함 쪽 파일을 휴지통으로
+        case trashLater
+    }
+
+    /// 이동 설정이면 꺼낸 파일은 보관함에서 빠진다. 복사 설정이면 남는다.
+    nonisolated static func dragOutAction(mode: ShelfAddMode, operation: NSDragOperation, fileStillThere: Bool) -> DragOutAction {
+        guard mode == .move, !operation.isEmpty else { return .keep }
+        return fileStillThere ? .trashLater : .forget
+    }
+
+    /// 끌어 꺼내기가 끝났을 때(AppKit 끌기 세션의 결과)
+    func finishDragOut(_ file: ShelfFile, operation: NSDragOperation, mode: ShelfAddMode = .saved) {
+        let folder = url(of: file).deletingLastPathComponent()
+        switch Self.dragOutAction(mode: mode, operation: operation, fileStillThere: FileManager.default.fileExists(atPath: url(of: file).path)) {
+        case .keep:
+            break
+        case .forget:
+            remove(file)
+        case .trashLater:
+            files.removeAll { $0.id == file.id }
+            saveFiles()
+            // 바로 지우면 받는 쪽 복사가 끊길 수 있어 3초 뒤, 되살릴 수 있게 휴지통으로 보낸다.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                try? FileManager.default.trashItem(at: folder, resultingItemURL: nil)
+            }
+        }
+    }
+
     func open(_ file: ShelfFile) {
         NSWorkspace.shared.open(url(of: file))
     }

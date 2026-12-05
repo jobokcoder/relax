@@ -104,10 +104,13 @@ private struct FilesCard: View {
     }
 }
 
-/// 파일 줄: 밖으로 끌어 꺼낸다(보관함 쪽 파일은 그대로 남음). 오른쪽 클릭으로 빼기 · Finder 에서 보기.
+/// 파일 줄: 밖으로 끌어 꺼낸다. 복사 설정이면 보관함에 남고, 이동 설정이면 꺼낸 파일은 보관함에서 빠진다.
+/// 두 번 누르면 열기, 오른쪽 클릭으로 빼기 · Finder 에서 보기.
 private struct FileRow: View {
     let file: ShelfFile
     let store: ShelfStore
+    @State private var anchor = DragOutAnchorView()
+    @State private var dragging = false
 
     var body: some View {
         PillRow {
@@ -119,22 +122,37 @@ private struct FileRow: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
+        .background(DragOutAnchor(anchor: anchor))
         // 두 번 누르면 기본 앱으로 연다.
         .onTapGesture(count: 2) { store.open(file) }
-        .onDrag {
-            ShelfStore.isDraggingOut = true
-            let provider = NSItemProvider(contentsOf: store.url(of: file)) ?? NSItemProvider()
-            // 이름을 주지 않으면 받는 쪽이 임의 이름으로 저장한다.
-            provider.suggestedName = file.name.precomposedStringWithCanonicalMapping
-            return provider
-        }
+        .gesture(
+            DragGesture(minimumDistance: 3)
+                .onChanged { _ in startDrag() }
+                .onEnded { _ in dragging = false }
+        )
         .contextMenu {
             Button("열기") { store.open(file) }
             Button("Finder에서 보기") { store.revealInFinder(file) }
             Button("보관함에서 빼기", role: .destructive) { store.remove(file) }
         }
-        .help("두 번 누르면 열고, 밖으로 끌면 꺼내요")
+        .help(ShelfAddMode.saved == .move ? "두 번 누르면 열고, 밖으로 끌면 옮겨져요" : "두 번 누르면 열고, 밖으로 끌면 꺼내요")
         .accessibilityLabel("파일 \(file.name)")
+    }
+
+    private func startDrag() {
+        guard !dragging else { return }
+        dragging = true
+        let mode = ShelfAddMode.saved
+        anchor.allowed = mode == .move ? [.move, .copy, .generic] : .copy
+        let file = file, store = store
+        anchor.onEnded = { operation in
+            store.finishDragOut(file, operation: operation, mode: mode)
+        }
+        ShelfStore.isDraggingOut = true
+        if !anchor.begin(url: store.url(of: file)) {
+            ShelfStore.isDraggingOut = false
+            dragging = false
+        }
     }
 }
 

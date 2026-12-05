@@ -341,3 +341,14 @@ final class ShelfStoreTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: store.url(of: file).path))
     }
 }
+
+final class ShelfDragOutTests: XCTestCase {
+    /// 복사 설정이면 꺼내도 남고, 이동 설정이면 빠진다(받는 쪽이 옮겼으면 목록만, 복사했으면 휴지통으로).
+    func testDragOutAction() {
+        XCTAssertEqual(ShelfStore.dragOutAction(mode: .copy, operation: .copy, fileStillThere: true), .keep)
+        XCTAssertEqual(ShelfStore.dragOutAction(mode: .copy, operation: .move, fileStillThere: false), .keep)
+        XCTAssertEqual(ShelfStore.dragOutAction(mode: .move, operation: [], fileStillThere: true), .keep)
+        XCTAssertEqual(ShelfStore.dragOutAction(mode: .move, operation: .move, fileStillThere: false), .forget)
+        XCTAssertEqual(ShelfStore.dragOutAction(mode: .move, operation: .copy, fileStillThere: true), .trashLater)
+    }
+}
