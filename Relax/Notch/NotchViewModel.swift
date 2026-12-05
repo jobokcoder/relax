@@ -133,7 +133,8 @@ final class NotchViewModel: ObservableObject {
 
     func setMemoTextHeight(_ height: CGFloat) {
         guard abs(height - memoTextHeight) >= 1 else { return }
-        withAnimation(Motion.expand) { memoTextHeight = height }
+        // 줄이 늘 때마다 출렁이지 않게 짧고 차분하게 늘린다.
+        withAnimation(Motion.reduceMotion ? nil : .easeOut(duration: 0.15)) { memoTextHeight = height }
     }
 
     // MARK: 모양
