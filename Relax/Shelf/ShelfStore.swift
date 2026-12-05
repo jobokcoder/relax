@@ -203,7 +203,10 @@ final class ShelfStore: ObservableObject {
         if let urls = pasteboard.readObjects(
             forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]
         ) as? [URL] {
-            let existing = urls.filter { FileManager.default.fileExists(atPath: $0.path) }
+            // Finder 는 '/.file/id=…' 꼴의 참조 주소를 올린다 → 실제 경로로 바꾼다.
+            let existing = urls
+                .map { ($0 as NSURL).filePathURL ?? $0 }
+                .filter { FileManager.default.fileExists(atPath: $0.path) }
             if !existing.isEmpty, image(in: pasteboard) == nil || existing.count == urls.count && !isTemporary(existing) {
                 return .files(existing)
             }
@@ -231,7 +234,9 @@ final class ShelfStore: ObservableObject {
     private static func image(in pasteboard: NSPasteboard) -> ClipItem.Content? {
         // png · tiff 를 먼저, 없으면 webp · jpeg 등 다른 그림 종류도 본다.
         let others = (pasteboard.types ?? []).filter { type in
-            type != .png && type != .tiff && (UTType(type.rawValue)?.conforms(to: .image) ?? false)
+            // Finder 가 파일과 함께 올리는 아이콘(icns)은 그림으로 치지 않는다.
+            type != .png && type != .tiff && type.rawValue != "com.apple.icns"
+                && (UTType(type.rawValue)?.conforms(to: .image) ?? false)
         }
         for type in [NSPasteboard.PasteboardType.png, .tiff] + others {
             guard let data = pasteboard.data(forType: type), data.count <= imageByteLimit,
