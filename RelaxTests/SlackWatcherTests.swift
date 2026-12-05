@@ -33,4 +33,26 @@ final class SlackWatcherTests: XCTestCase {
         XCTAssertEqual(CollapsedPriority.resolve(CollapsedInputs(timerRunning: true, slackMessage: true)), .timerRunning)
         XCTAssertEqual(CollapsedPriority.resolve(CollapsedInputs(slackMessage: true, musicPlaying: true)), .slack)
     }
+
+    func testOtherAppsUseTitleAsSender() throws {
+        // 메일: 제목 = 보낸 사람, 부제목 = 메일 제목
+        let mail = SlackWatcher.parse(id: 3, data: try blob(["titl": "이준호", "subt": "주간 보고", "body": "이번 주 정리입니다"]), date: Date(), bundleID: "com.apple.mail")
+        XCTAssertEqual(mail?.sender, "이준호")
+        XCTAssertEqual(mail?.text, "주간 보고")
+        XCTAssertEqual(mail?.bundleID, "com.apple.mail")
+        // 다른 앱은 Slack 바로가기를 만들지 않는다.
+        let kakao = SlackWatcher.parse(id: 4, data: try blob(["titl": "김민지", "body": "점심 뭐 먹어요?", "iden": "T0000TEAM01|D01ABCDEFGH"]), date: Date(), bundleID: "com.kakao.KakaoTalkMac")
+        XCTAssertEqual(kakao?.text, "점심 뭐 먹어요?")
+        XCTAssertNil(kakao?.deepLink)
+        // 보낸 사람이 없으면 앱 이름
+        let noTitle = SlackWatcher.parse(id: 5, data: try blob(["body": "새 메시지"]), date: Date(), bundleID: "com.apple.MobileSMS")
+        XCTAssertEqual(noTitle?.sender, "메시지")
+    }
+
+    func testDefaultNoticeAppsIncludeMessengers() {
+        let ids = NoticeApp.known.map(\.bundleID)
+        for id in ["com.tinyspeck.slackmacgap", "com.kakao.KakaoTalkMac", "com.apple.MobileSMS", "com.apple.mail"] {
+            XCTAssertTrue(ids.contains(id), id)
+        }
+    }
 }

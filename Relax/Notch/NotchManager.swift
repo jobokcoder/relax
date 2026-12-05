@@ -166,10 +166,11 @@ final class NotchManager {
         if UserDefaults.standard.bool(forKey: "RelaxDebugDropping") {
             controllers.forEach { $0.model.debugShowDrop() }
         }
-        // `-RelaxDebugSlack YES`: 가짜 Slack 알림을 5초 동안 띄운다
+        // `-RelaxDebugSlack YES`: 가짜 알림을 5초 동안 띄운다(`-RelaxDebugNoticeApp <번들 ID>` 로 앱을 고름, 기본 Slack)
         if UserDefaults.standard.bool(forKey: "RelaxDebugSlack") {
             slack.debugShow(SlackMessage(
                 id: 1, sender: "김민지", text: "회의 자료 올려 두었어요, 확인 부탁드려요. 내일 오전 10시 회의 전까지 봐 주시면 돼요", date: Date(),
+                bundleID: UserDefaults.standard.string(forKey: "RelaxDebugNoticeApp") ?? SlackWatcher.slackBundleID,
                 body: "회의 자료 올려 두었어요, 확인 부탁드려요. 내일 오전 10시 회의 전까지 봐 주시면 돼요"
             ))
         }

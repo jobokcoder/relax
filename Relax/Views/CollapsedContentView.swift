@@ -11,6 +11,10 @@ struct CollapsedContentView: View {
     var wingHeight: CGFloat = Metrics.collapsedHeight
 
     private var slackStyle: SlackDisplayStyle { SlackDisplayStyle.current }
+    /// 지금 알림을 보낸 앱의 이름 · 색 · 아이콘
+    private var noticeLook: NoticeApp.Look {
+        NoticeApp.look(for: slack.showing?.bundleID ?? SlackWatcher.slackBundleID)
+    }
     /// 아래로 내려온 알림(일정 · Slack 기본 · 자세히 · 흐르는 글)
     private var isTall: Bool {
         activity == .eventSoon || (activity == .slack && slackStyle.collapsedHeight != nil)
@@ -48,7 +52,7 @@ struct CollapsedContentView: View {
         // 보라 줄은 글과 따로, 노치 맨 아래 가장자리에 둔다.
         .overlay(alignment: .bottom) {
             if activity == .slack, let message = slack.showing {
-                SlackCountdownLine(id: message.id)
+                SlackCountdownLine(id: message.id, color: noticeLook.color)
                     .padding(.horizontal, slackStyle == .minimal ? 30 : 40)
                     .padding(.bottom, slackStyle == .minimal ? 2 : 5)
             }
@@ -63,12 +67,21 @@ struct CollapsedContentView: View {
         case .timerDone:
             TickRow(count: 8, lit: 8)
         case .slack:
-            Image(systemName: "person.fill")
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(.black)
-                .frame(width: 20, height: 20)
-                .background(Circle().fill(Theme.slack))
-                .accessibilityHidden(true)
+            // 알림을 보낸 앱의 실제 아이콘
+            if let icon = noticeLook.icon {
+                Image(nsImage: icon)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 22, height: 22)
+                    .accessibilityHidden(true)
+            } else {
+                Image(systemName: "bell.fill")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.black)
+                    .frame(width: 20, height: 20)
+                    .background(Circle().fill(noticeLook.color))
+                    .accessibilityHidden(true)
+            }
         case .music:
             AlbumArt(image: music.artwork, size: 22, radius: 7)
         case .eventSoon:
@@ -103,13 +116,13 @@ struct CollapsedContentView: View {
                 .accessibilityLabel("타이머 끝, 누르면 타이머 탭")
         case .slack:
             // '간단히'는 글 줄이 없으니 오른쪽 날개에 보낸 사람 이름을 둔다.
-            Text(slackStyle == .minimal ? (slack.showing?.sender ?? "Slack") : "Slack")
+            Text(slackStyle == .minimal ? (slack.showing?.sender ?? noticeLook.name) : noticeLook.name)
                 .font(.suit(12, .bold))
-                .foregroundStyle(Theme.slack)
+                .foregroundStyle(noticeLook.color)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: 84, alignment: .trailing)
-                .accessibilityLabel("Slack 메시지, 누르면 Slack 앱 열림")
+                .accessibilityLabel("\(noticeLook.name) 알림, 누르면 \(noticeLook.name) 열림")
         case let .music(playing):
             EqualizerBars(count: 4, playing: playing, barWidth: 3, spacing: 3, minHeight: 4, maxHeight: 16, idleHeight: 4)
                 .accessibilityLabel(playing ? "음악 재생 중" : "음악 일시정지")
@@ -145,14 +158,15 @@ private struct TickRow: View {
     }
 }
 
-/// Slack 알림 아래 보라 줄: 5초 동안 왼쪽으로 줄어든다.
+/// 알림 아래 앱 색 줄(Slack 은 보라): 5초 동안 왼쪽으로 줄어든다.
 private struct SlackCountdownLine: View {
     let id: Int64
+    let color: Color
     @State private var remaining: CGFloat = 1
 
     var body: some View {
         Capsule()
-            .fill(Theme.slack)
+            .fill(color)
             .frame(height: 3)
             .scaleEffect(x: remaining, y: 1, anchor: .leading)
             .onAppear { start() }

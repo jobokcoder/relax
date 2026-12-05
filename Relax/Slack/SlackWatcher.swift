@@ -3,12 +3,14 @@ import Combine
 import Foundation
 import SQLite3
 
-/// Slack 에서 온 알림 하나
+/// 메신저 · 메일 앱에서 온 알림 하나 (처음엔 Slack 만 받아서 이름이 SlackMessage 다)
 struct SlackMessage: Equatable, Identifiable {
     let id: Int64
     let sender: String
     let text: String
     let date: Date
+    /// 알림을 보낸 앱
+    var bundleID: String = SlackWatcher.slackBundleID
     /// 본문 전체(최대 300자, '자세히' 모양에서 씀)
     var body: String = ""
     /// 알림의 대화 위치(팀 · 채널). 있으면 누를 때 그 대화로 바로 간다.
@@ -17,16 +19,17 @@ struct SlackMessage: Equatable, Identifiable {
 
     /// slack://channel?team=T…&id=C…
     var deepLink: URL? {
-        guard let teamID, let channelID else { return nil }
+        guard bundleID == SlackWatcher.slackBundleID, let teamID, let channelID else { return nil }
         return URL(string: "slack://channel?team=\(teamID)&id=\(channelID)")
     }
 }
 
-/// Slack 멘션 · DM 알림 (개발 지시문 3-1 · 6단계, 사용자 선택: B 맥 알림 기록 읽기).
+/// Slack 멘션 · DM 과 다른 메신저 · 메일 알림 (개발 지시문 3-1 · 6단계, 사용자 선택: B 맥 알림 기록 읽기).
+/// 받을 앱은 `NoticeApp.enabledBundleIDs`(기본: 자주 쓰는 메신저와 메일, 7단계 설정에서 고름).
 ///
-/// Slack 앱이 맥에 띄운 알림을 맥 알림 기록(sqlite)에서 읽는다. 토큰이 필요 없지만
+/// 앱이 맥에 띄운 알림을 맥 알림 기록(sqlite)에서 읽는다. 토큰이 필요 없지만
 /// 알림 기록은 보호 폴더라 Relax 에 '전체 디스크 접근 권한'이 있어야 한다. 권한이 없거나
-/// 비공식 형식이 바뀌어 읽지 못하면 Slack 알림만 조용히 빠진다(3-11).
+/// 비공식 형식이 바뀌어 읽지 못하면 알림만 조용히 빠진다(3-11).
 @MainActor
 final class SlackWatcher: ObservableObject {
     enum Access: Equatable { case unknown, granted, denied }
@@ -57,11 +60,12 @@ final class SlackWatcher: ObservableObject {
         pollTimer = timer
     }
 
-    /// 2초마다 새 Slack 알림이 있는지 본다. 처음에는 지금까지 쌓인 것은 건너뛴다.
+    /// 2초마다 새 알림이 있는지 본다. 처음에는 지금까지 쌓인 것은 건너뛴다.
     private func poll() {
         let since = lastRecordID
+        let apps = NoticeApp.enabledBundleIDs
         Task.detached(priority: .utility) {
-            let result = Self.read(after: since)
+            let result = Self.read(after: since, apps: apps)
             await MainActor.run { self.handle(result) }
         }
     }
@@ -81,6 +85,7 @@ final class SlackWatcher: ObservableObject {
     }
 
     private func show(_ message: SlackMessage) {
+        NoticeApp.prepare(message.bundleID)
         hideWork?.cancel()
         showing = message
         let work = DispatchWorkItem { [weak self] in self?.showing = nil }
@@ -88,13 +93,14 @@ final class SlackWatcher: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.showDuration, execute: work)
     }
 
-    /// 접힌 노치의 Slack 알림을 눌렀을 때: Slack 앱을 앞으로 가져온다.
+    /// 접힌 노치의 알림을 눌렀을 때: Slack 은 그 대화로, 다른 앱은 그 앱을 앞으로 가져온다.
     func openSlack() {
         hideWork?.cancel()
         let link = showing?.deepLink
+        let bundleID = showing?.bundleID ?? Self.slackBundleID
         showing = nil
         if let link, NSWorkspace.shared.open(link) { return }
-        if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.slackBundleID) {
+        if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
             NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
         }
     }
@@ -113,8 +119,8 @@ final class SlackWatcher: ObservableObject {
         case records(maxID: Int64, messages: [SlackMessage])
     }
 
-    /// 알림 기록에서 Slack 알림을 읽는다. `after` 가 없으면 가장 큰 번호만 알아낸다.
-    nonisolated static func read(after: Int64?) -> ReadResult {
+    /// 알림 기록에서 고른 앱들의 알림을 읽는다. `after` 가 없으면 가장 큰 번호만 알아낸다.
+    nonisolated static func read(after: Int64?, apps: [String]) -> ReadResult {
         var db: OpaquePointer?
         let flags = SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX
         guard sqlite3_open_v2(databaseURL.path, &db, flags, nil) == SQLITE_OK, let db else {
@@ -124,10 +130,13 @@ final class SlackWatcher: ObservableObject {
         defer { sqlite3_close(db) }
         sqlite3_busy_timeout(db, 500)
 
+        // 고른 앱이 하나도 없어도 번호는 따라가야 해서 빈 값 하나를 넣는다.
+        let apps = apps.isEmpty ? [""] : apps
+        let placeholders = Array(repeating: "?", count: apps.count).joined(separator: ",")
         let sql = """
-            SELECT r.rec_id, r.data, r.delivered_date
+            SELECT r.rec_id, r.data, r.delivered_date, a.identifier
             FROM record r JOIN app a ON a.app_id = r.app_id
-            WHERE a.identifier = ? AND r.rec_id > ?
+            WHERE a.identifier IN (\(placeholders)) AND r.rec_id > ?
             ORDER BY r.rec_id
             """
         var statement: OpaquePointer?
@@ -137,8 +146,10 @@ final class SlackWatcher: ObservableObject {
         }
         defer { sqlite3_finalize(statement) }
         let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
-        sqlite3_bind_text(statement, 1, slackBundleID, -1, transient)
-        sqlite3_bind_int64(statement, 2, after ?? 0)
+        for (index, app) in apps.enumerated() {
+            sqlite3_bind_text(statement, Int32(index + 1), app, -1, transient)
+        }
+        sqlite3_bind_int64(statement, Int32(apps.count + 1), after ?? 0)
 
         var maxID = after ?? 0
         var messages: [SlackMessage] = []
@@ -151,9 +162,10 @@ final class SlackWatcher: ObservableObject {
             guard after != nil, let blob = sqlite3_column_blob(statement, 1) else { continue }
             let data = Data(bytes: blob, count: Int(sqlite3_column_bytes(statement, 1)))
             let date = Date(timeIntervalSinceReferenceDate: sqlite3_column_double(statement, 2))
-            if let message = parse(id: id, data: data, date: date) { messages.append(message) }
+            let bundleID = sqlite3_column_text(statement, 3).map { String(cString: $0) } ?? slackBundleID
+            if let message = parse(id: id, data: data, date: date, bundleID: bundleID) { messages.append(message) }
         }
-        // 처음 읽을 때는 Slack 알림이 없어도 전체에서 가장 큰 번호를 기억해 둔다.
+        // 처음 읽을 때는 고른 앱 알림이 없어도 전체에서 가장 큰 번호를 기억해 둔다.
         if after == nil, maxID == 0 {
             var maxStatement: OpaquePointer?
             if sqlite3_prepare_v2(db, "SELECT IFNULL(MAX(rec_id), 0) FROM record", -1, &maxStatement, nil) == SQLITE_OK,
@@ -166,22 +178,33 @@ final class SlackWatcher: ObservableObject {
     }
 
     /// 알림 내용(plist): req.titl 제목, req.subt 부제목, req.body 본문
-    nonisolated static func parse(id: Int64, data: Data, date: Date) -> SlackMessage? {
+    nonisolated static func parse(id: Int64, data: Data, date: Date, bundleID: String = slackBundleID) -> SlackMessage? {
         guard let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
               let request = plist["req"] as? [String: Any] else { return nil }
         let title = (request["titl"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let subtitle = (request["subt"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let body = (request["body"] as? String) ?? ""
-        let firstLine = body.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
-        // 채널 알림은 제목이 채널, 부제목이 보낸 사람인 경우가 있다.
-        let sender = subtitle.isEmpty ? title : subtitle
+        let bodyFirstLine = body.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+        let isSlack = bundleID == slackBundleID
+        let sender: String
+        let firstLine: String
+        if isSlack {
+            // Slack 채널 알림은 제목이 채널, 부제목이 보낸 사람인 경우가 있다.
+            sender = subtitle.isEmpty ? title : subtitle
+            firstLine = bodyFirstLine
+        } else {
+            // 메일 등은 제목이 보낸 사람, 부제목이 메일 제목이다.
+            sender = title.isEmpty ? subtitle : title
+            firstLine = (!title.isEmpty && !subtitle.isEmpty) ? subtitle : bodyFirstLine
+        }
         guard !sender.isEmpty || !firstLine.isEmpty else { return nil }
         // req.iden 은 "팀|채널|…" 모양이다. 채널(C · D · G 로 시작)이 있으면 바로가기를 만든다.
         let parts = ((request["iden"] as? String) ?? "").split(separator: "|").map(String.init)
-        let team = parts.first { $0.hasPrefix("T") }
-        let channel = parts.dropFirst().first { ["C", "D", "G"].contains($0.prefix(1)) && $0.count >= 9 }
+        let team = isSlack ? parts.first { $0.hasPrefix("T") } : nil
+        let channel = isSlack ? parts.dropFirst().first { ["C", "D", "G"].contains($0.prefix(1)) && $0.count >= 9 } : nil
         return SlackMessage(
-            id: id, sender: sender.isEmpty ? "Slack" : sender, text: firstLine, date: date,
+            id: id, sender: sender.isEmpty ? NoticeApp.fallbackName(for: bundleID) : sender, text: firstLine, date: date,
+            bundleID: bundleID,
             body: String(body.trimmingCharacters(in: .whitespacesAndNewlines).prefix(300)),
             teamID: team, channelID: channel
         )
