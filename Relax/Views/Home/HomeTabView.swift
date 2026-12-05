@@ -1,15 +1,16 @@
 import SwiftUI
 
-/// 홈 탭 (개발 지시문 3-3): 카드 3칸 고정, 폭 비율 1.6 : 1.25 : 0.55.
-/// 음악은 5단계, 거울은 7단계에서 연결한다. 지금 음악 카드는 '음악 없음' 상태를 보여 준다.
+/// 홈 탭 (개발 지시문 3-3): 음악 · 날짜 카드 2칸, 폭 비율 1.6 : 1.25.
+/// 거울 카드는 사용자 요청으로 뺐다(2026-12-05).
+/// 음악은 5단계에서 연결한다. 지금 음악 카드는 '음악 없음' 상태를 보여 준다.
 struct HomeTabView: View {
     @ObservedObject var calendar: CalendarStore
     let onOpenCalendar: () -> Void
 
     var body: some View {
         GeometryReader { proxy in
-            let ratios: [CGFloat] = [1.6, 1.25, 0.55]
-            let available = proxy.size.width - Metrics.cardGap * 2
+            let ratios: [CGFloat] = [1.6, 1.25]
+            let available = proxy.size.width - Metrics.cardGap
             let width = { (index: Int) in available * ratios[index] / ratios.reduce(0, +) }
             HStack(spacing: Metrics.cardGap) {
                 MusicEmptyCard()
@@ -24,9 +25,6 @@ struct HomeTabView: View {
                 }
                 .frame(width: width(1))
                 .modifier(RiseIn(index: 1))
-                MirrorCard()
-                    .frame(width: width(2))
-                    .modifier(RiseIn(index: 2))
             }
         }
     }
@@ -207,25 +205,6 @@ private struct CalendarLockedCard: View {
                         .strokeBorder(Color(hex: 0x24384F), lineWidth: 2)
                 }
         )
-    }
-}
-
-// MARK: 거울 (7단계에서 연결)
-
-private struct MirrorCard: View {
-    var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "camera")
-                .font(.system(size: 20, weight: .semibold))
-                .frame(width: 58, height: 58)
-                .background(Circle().fill(Theme.subCircle))
-            Text("거울")
-                .font(.suit(14, .semibold))
-                .foregroundStyle(Theme.textLightGray)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(CardBackground())
-        .accessibilityLabel("카메라 거울")
     }
 }
 
