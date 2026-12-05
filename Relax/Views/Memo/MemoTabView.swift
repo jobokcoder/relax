@@ -168,22 +168,6 @@ private struct MemoEditor: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            // 글 높이 재기: 같은 글꼴의 보이지 않는 글
-            Text(text.isEmpty ? " " : text + "\n")
-                .font(font)
-                .lineSpacing(4)
-                .padding(.horizontal, 5)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .hidden()
-                .background(
-                    GeometryReader { proxy in
-                        Color.clear
-                            .onAppear { onTextHeight(proxy.size.height) }
-                            .onChange(of: proxy.size.height) { _, height in onTextHeight(height) }
-                    }
-                )
-
             TextEditor(text: $text)
                 .focused($focused)
                 .font(font)
@@ -205,6 +189,26 @@ private struct MemoEditor: View {
         }
         .padding(.top, 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // 글 높이 재기: 같은 글꼴의 보이지 않는 글.
+        // 배경에 두어야 쓰기 영역 크기에 끼어들지 않는다(안에 두면 쓰기 영역이 글만큼 커져서
+        // 최대 높이를 넘으면 커서가 아래로 숨고 스크롤도 안 됐다).
+        .background(alignment: .topLeading) {
+            Text(text.isEmpty ? " " : text + "\n")
+                .font(font)
+                .lineSpacing(4)
+                .padding(.horizontal, 5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .hidden()
+                .background(
+                    GeometryReader { proxy in
+                        Color.clear
+                            .onAppear { onTextHeight(proxy.size.height) }
+                            .onChange(of: proxy.size.height) { _, height in onTextHeight(height) }
+                    }
+                )
+                .allowsHitTesting(false)
+        }
     }
 }
 
