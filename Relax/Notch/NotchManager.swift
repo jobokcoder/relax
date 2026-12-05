@@ -174,6 +174,10 @@ final class NotchManager {
                 body: "회의 자료 올려 두었어요, 확인 부탁드려요. 내일 오전 10시 회의 전까지 봐 주시면 돼요"
             ))
         }
+        // `-RelaxDebugSettings main|apps`: 설정 화면으로 시작
+        if let page = UserDefaults.standard.string(forKey: "RelaxDebugSettings") {
+            controllers.forEach { $0.model.expand(); $0.model.openSettings(page == "apps" ? .apps : .main) }
+        }
         // `-RelaxDebugCalendar YES`: 달력 화면으로 시작
         if UserDefaults.standard.bool(forKey: "RelaxDebugCalendar") {
             controllers.forEach { $0.model.expand(); $0.model.openCalendar() }

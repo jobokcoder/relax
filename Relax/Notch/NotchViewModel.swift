@@ -42,6 +42,11 @@ final class NotchViewModel: ObservableObject {
     @Published private(set) var showingCalendar = false
     static let calendarPanelHeight: CGFloat = 342
 
+    /// 윗줄 톱니바퀴로 연 설정 화면 (3-9). 높이 332.
+    enum SettingsPage { case main, apps }
+    @Published private(set) var settingsPage: SettingsPage?
+    static let settingsPanelHeight: CGFloat = 332
+
     /// 파일을 끌고 노치 근처에 와서 '끌어다 놓기' 패널이 열린 상태 (3-7)
     @Published private(set) var isDropping = false
     /// 막 놓은 칸("보관함에 넣었어요" 등을 잠깐 보여 줌)
@@ -56,6 +61,7 @@ final class NotchViewModel: ObservableObject {
     private var calendarObserver: AnyCancellable?
     private var musicObserver: AnyCancellable?
     private var slackObserver: AnyCancellable?
+    private var settingsObserver: AnyCancellable?
     /// 가상 노치에서 마우스가 올라와 6 → 32 로 커진 상태
     @Published private(set) var isPeeking = false
     @Published var tab: NotchTab {
@@ -95,17 +101,23 @@ final class NotchViewModel: ObservableObject {
             .removeDuplicates()
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.refreshActivity() }
+        // 설정에서 알림 종류 스위치를 바꾸면 접힌 노치에 바로 반영한다.
+        settingsObserver = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.refreshActivity() }
     }
 
     // MARK: 접힌 노치 상태
 
     private var currentInputs: CollapsedInputs {
-        CollapsedInputs(
-            timerDone: timer.doneAlert,
-            eventSoon: calendar.soonEvent != nil,
-            timerRunning: timer.isRunning,
-            slackMessage: slack.showing != nil,
-            musicPlaying: music.showsInCollapsed ? music.current?.isPlaying : nil
+        // 설정에서 끈 종류는 접힌 노치에 보이지 않는다.
+        let showTimer = CollapsedNoticeSetting.timer.isOn
+        return CollapsedInputs(
+            timerDone: showTimer && timer.doneAlert,
+            eventSoon: CollapsedNoticeSetting.eventSoon.isOn && calendar.soonEvent != nil,
+            timerRunning: showTimer && timer.isRunning,
+            slackMessage: CollapsedNoticeSetting.notices.isOn && slack.showing != nil,
+            musicPlaying: CollapsedNoticeSetting.music.isOn && music.showsInCollapsed ? music.current?.isPlaying : nil
         )
     }
 
@@ -155,6 +167,7 @@ final class NotchViewModel: ObservableObject {
     /// 펼친 패널 높이: 타이머가 끝난 화면은 232
     var panelHeight: CGFloat {
         if isDropping { return 226 }
+        if settingsPage != nil { return Self.settingsPanelHeight }
         if tab == .home && showingCalendar { return Self.calendarPanelHeight }
         if tab == .memo { return memoPanelHeight }
         return tab == .timer && timer.isDone ? 232 : tab.panelHeight
@@ -282,6 +295,7 @@ final class NotchViewModel: ObservableObject {
         }
         // 다음에 펼치면 홈 카드부터 보여 준다.
         showingCalendar = false
+        settingsPage = nil
     }
 
     func openCalendar() {
@@ -290,6 +304,15 @@ final class NotchViewModel: ObservableObject {
 
     func closeCalendar() {
         withAnimation(Motion.expand) { showingCalendar = false }
+    }
+
+    func openSettings(_ page: SettingsPage = .main) {
+        withAnimation(Motion.expand) { settingsPage = page }
+    }
+
+    /// 알림 앱 화면이면 설정으로, 설정이면 탭으로 돌아간다.
+    func settingsBack() {
+        withAnimation(Motion.expand) { settingsPage = settingsPage == .apps ? .main : nil }
     }
 
     func select(_ newTab: NotchTab) {

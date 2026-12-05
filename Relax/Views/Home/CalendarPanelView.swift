@@ -82,7 +82,7 @@ struct CalendarPanelView: View {
     }()
 }
 
-private struct CircleButton: View {
+struct CircleButton: View {
     let symbol: String
     let size: CGFloat
     let label: String

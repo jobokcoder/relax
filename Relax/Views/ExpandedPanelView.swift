@@ -8,6 +8,19 @@ struct ExpandedPanelView: View {
         if model.isDropping {
             DropPanelView(model: model)
                 .transition(.opacity.animation(Motion.ease))
+        } else if let page = model.settingsPage {
+            Group {
+                switch page {
+                case .main:
+                    SettingsPanelView(
+                        calendar: model.calendar, slack: model.slack,
+                        onOpenApps: { model.openSettings(.apps) }, onBack: { model.settingsBack() }
+                    )
+                case .apps:
+                    NoticeAppsPanelView { model.settingsBack() }
+                }
+            }
+            .transition(.opacity.animation(Motion.ease))
         } else if model.tab == .home && model.showingCalendar {
             CalendarPanelView(calendar: model.calendar) { model.closeCalendar() }
                 .transition(.opacity.animation(Motion.ease))
@@ -22,7 +35,7 @@ struct ExpandedPanelView: View {
             HStack {
                 TabSwitcher(selection: model.tab) { model.select($0) }
                 Spacer(minLength: 0)
-                SettingsButton()
+                SettingsButton { model.openSettings() }
             }
             .padding(.horizontal, 4)
             .frame(height: Metrics.topRowHeight)
@@ -80,13 +93,13 @@ struct TabSwitcher: View {
     }
 }
 
-/// 설정 원형 버튼. 설정 화면은 7단계에서 연결한다.
+/// 설정 원형 버튼(톱니바퀴). 누르면 패널 안에서 설정 화면이 열린다.
 struct SettingsButton: View {
+    let action: () -> Void
+
     var body: some View {
-        Button {
-            // 7단계: 설정 화면 열기
-        } label: {
-            Image(systemName: "slider.vertical.3")
+        Button(action: action) {
+            Image(systemName: "gearshape.fill")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Theme.textLightGray)
                 .frame(width: 34, height: 34)

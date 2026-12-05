@@ -275,6 +275,16 @@ enum SlackDisplayStyle: String, CaseIterable, Identifiable {
         }
     }
 
+    /// 설정 화면에 쓰는 짧은 설명
+    var summary: String {
+        switch self {
+        case .basic: "카메라 아래 한 줄"
+        case .detailed: "보낸 사람 + 두 줄"
+        case .marquee: "한 줄이 옆으로 흐름"
+        case .minimal: "날개에 이름만"
+        }
+    }
+
     /// 접힌 노치 높이(nil 이면 한 줄 노치 그대로)
     var collapsedHeight: CGFloat? {
         switch self {

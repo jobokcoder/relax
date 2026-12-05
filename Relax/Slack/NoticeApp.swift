@@ -91,3 +91,38 @@ struct NoticeApp: Identifiable, Equatable {
                        brightness: max(color.brightnessComponent, 0.85), alpha: 1)
     }
 }
+
+/// 설정에서 켜고 끄는 단위: 이름이 같은 앱(새 Teams · 옛 Teams 등)은 하나로 묶는다.
+struct NoticeAppGroup: Identifiable, Equatable {
+    let name: String
+    let bundleIDs: [String]
+
+    var id: String { name }
+    /// 이 맥에 깔린 판을 먼저 쓴다(아이콘 · 이름용).
+    var primaryID: String {
+        bundleIDs.first { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil } ?? bundleIDs[0]
+    }
+    var isInstalled: Bool { bundleIDs.contains { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil } }
+    var isEnabled: Bool { !Set(bundleIDs).isDisjoint(with: NoticeApp.enabledBundleIDs) }
+
+    static var all: [NoticeAppGroup] {
+        var groups: [NoticeAppGroup] = []
+        for app in NoticeApp.known {
+            if let index = groups.firstIndex(where: { $0.name == app.name }) {
+                groups[index] = NoticeAppGroup(name: app.name, bundleIDs: groups[index].bundleIDs + [app.bundleID])
+            } else {
+                groups.append(NoticeAppGroup(name: app.name, bundleIDs: [app.bundleID]))
+            }
+        }
+        return groups
+    }
+
+    static var enabledCount: Int { all.filter(\.isEnabled).count }
+
+    /// 켜고 끈 결과를 UserDefaults "noticeApps" 에 저장한다.
+    func setEnabled(_ enabled: Bool) {
+        var ids = NoticeApp.enabledBundleIDs.filter { !bundleIDs.contains($0) }
+        if enabled { ids += bundleIDs }
+        UserDefaults.standard.set(ids, forKey: NoticeApp.defaultsKey)
+    }
+}
