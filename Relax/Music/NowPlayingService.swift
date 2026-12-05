@@ -48,6 +48,8 @@ final class NowPlayingService: ObservableObject {
     private var buffer = Data()
     private var restarts = 0
     private var pauseWork: DispatchWorkItem?
+    /// 위치를 옮긴 직후에는 스크립트가 아직 옛 위치를 알려 줄 수 있어서 잠깐 무시한다.
+    private var seekHoldUntil = Date.distantPast
 
     /// 읽기 모듈 위치. Xcode 가 실행 파일을 리소스로 두면 앱에 링크해 버려서, 압축해 넣고 여기서 푼다.
     private static let helper: (script: URL, library: URL)? = {
@@ -160,7 +162,12 @@ final class NowPlayingService: ObservableObject {
         } else if snapshot.trackChanged == true {
             artwork = nil
         }
-        if next != current { current = next }
+        var merged = next
+        if Date() < seekHoldUntil, let current, current.title == next.title {
+            merged.elapsed = current.elapsed
+            merged.elapsedAt = current.elapsedAt
+        }
+        if merged != current { current = merged }
         updateCollapsed()
     }
 
@@ -200,6 +207,21 @@ final class NowPlayingService: ObservableObject {
         }
         guard let process = Self.helperProcess("relax_command") else { return }
         process.environment = ["RELAX_COMMAND": String(command.rawValue)]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try? process.run()
+    }
+
+    /// 곡 안의 위치(초)로 옮긴다. 누른 즉시 보이게 먼저 바꿔 둔다.
+    func seek(to seconds: TimeInterval) {
+        if var playing = current {
+            playing.elapsed = max(0, seconds)
+            playing.elapsedAt = Date()
+            current = playing
+        }
+        seekHoldUntil = Date().addingTimeInterval(1.5)
+        guard let process = Self.helperProcess("relax_seek") else { return }
+        process.environment = ["RELAX_SEEK": String(format: "%.3f", seconds)]
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try? process.run()

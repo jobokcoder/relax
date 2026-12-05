@@ -4,6 +4,7 @@
 // 애플이 서명한 /usr/bin/perl 은 아직 읽을 수 있어서, 앱은 이 모듈을 perl 로 띄운다(relax-now-playing.pl).
 //   relax_stream  : 0.5초마다 확인해 바뀌면 한 줄 JSON 을 내보낸다. 앱(부모)이 꺼지면 같이 끝난다.
 //   relax_command : 환경 변수 RELAX_COMMAND 번호의 재생 명령을 보낸다(0 재생, 1 멈춤, 2 토글, 4 다음, 5 이전).
+//   relax_seek    : 환경 변수 RELAX_SEEK(초) 위치로 옮긴다.
 //
 // 다시 만들기: tools/nowplaying/build.sh
 #import <Foundation/Foundation.h>
@@ -130,5 +131,16 @@ void relax_command(void) {
     const char *value = getenv("RELAX_COMMAND");
     if (!send || !value) return;
     send(atoi(value), NULL);
+    usleep(200 * 1000);
+}
+
+typedef void (*MRSetElapsed)(double);
+
+/// 환경 변수 RELAX_SEEK(초) 위치로 옮긴다.
+void relax_seek(void) {
+    MRSetElapsed setElapsed = (MRSetElapsed)mr("MRMediaRemoteSetElapsedTime");
+    const char *value = getenv("RELAX_SEEK");
+    if (!setElapsed || !value) return;
+    setElapsed(atof(value));
     usleep(200 * 1000);
 }

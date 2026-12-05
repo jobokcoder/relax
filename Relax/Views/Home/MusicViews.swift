@@ -43,7 +43,7 @@ private struct MusicPlayerCard: View {
             }
             Spacer(minLength: 0)
             HStack(spacing: 14) {
-                ProgressTicks(current: current)
+                ProgressWave(music: music, current: current)
                 Button { music.send(.toggle) } label: {
                     Image(systemName: current.isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 17, weight: .bold))
@@ -70,30 +70,113 @@ private struct MusicPlayerCard: View {
     }
 }
 
-/// 재생한 만큼 강조색으로 칠하는 눈금 막대 30개(실제로 흐른다)
-private struct ProgressTicks: View {
+/// 재생 위치: 현재 시간 · 파형 막대 · 전체 길이.
+/// 막대는 곡마다 다른 높낮이(곡 제목으로 정함)로 폭을 꽉 채우고, 재생한 만큼 강조색으로 칠한다.
+/// 막대를 누르거나 끌면 그 위치로 옮긴다.
+private struct ProgressWave: View {
+    @ObservedObject var music: NowPlayingService
     let current: NowPlaying
-    static let count = 30
+
+    /// 끄는 중인 위치(0~1). 끄는 동안에는 이 값을 보여 준다.
+    @State private var scrub: Double?
+    @State private var hovering = false
+
+    static let barWidth: CGFloat = 3
+    static let barGap: CGFloat = 3
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            let progress = current.progress(at: context.date) ?? 0
-            let lit = Int((progress * Double(Self.count)).rounded())
-            HStack(spacing: 3) {
-                ForEach(0..<Self.count, id: \.self) { index in
-                    RoundedRectangle(cornerRadius: 1.5)
-                        .fill(index < lit ? Theme.accent : Color(hex: 0x38383D))
-                        .frame(width: 3, height: 22)
+        TimelineView(.periodic(from: .now, by: 0.5)) { context in
+            let duration = current.duration
+            let played = scrub ?? current.progress(at: context.date) ?? 0
+            let position = scrub.map { $0 * (duration ?? 0) } ?? current.position(at: context.date)
+            HStack(spacing: 10) {
+                TimeLabel(seconds: position, highlighted: scrub != nil)
+                GeometryReader { proxy in
+                    let count = max(1, Int((proxy.size.width + Self.barGap) / (Self.barWidth + Self.barGap)))
+                    let heights = Self.heights(count: count, seed: current.title + current.artist)
+                    let lit = Int((played * Double(count)).rounded(.down))
+                    HStack(alignment: .center, spacing: Self.barGap) {
+                        ForEach(0..<count, id: \.self) { index in
+                            RoundedRectangle(cornerRadius: Self.barWidth / 2)
+                                .fill(index <= lit && played > 0 ? Theme.accent : Color(hex: hovering ? 0x45454B : 0x38383D))
+                                .frame(width: Self.barWidth, height: heights[index])
+                        }
+                    }
+                    .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .gesture(duration == nil ? nil : seekGesture(width: proxy.size.width))
+                    .animation(scrub == nil ? Motion.ease : nil, value: lit)
                 }
-                Spacer(minLength: 0)
+                .frame(height: 26)
+                .onHover { hovering = $0 && duration != nil }
+                .animation(Motion.ease, value: hovering)
+                TimeLabel(seconds: duration, highlighted: false)
             }
-            .animation(Motion.ease, value: lit)
             .accessibilityElement()
             .accessibilityLabel("재생 위치")
-            .accessibilityValue("\(Int(progress * 100))%")
+            .accessibilityValue("\(TimeLabel.text(position)) / \(TimeLabel.text(duration))")
+            .accessibilityAdjustableAction { direction in
+                guard let duration else { return }
+                let step: TimeInterval = direction == .increment ? 10 : -10
+                music.seek(to: min(duration, max(0, current.position(at: Date()) + step)))
+            }
         }
-        .frame(maxWidth: .infinity)
-        .clipped()
+    }
+
+    private func seekGesture(width: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                scrub = min(1, max(0, value.location.x / max(width, 1)))
+            }
+            .onEnded { value in
+                let fraction = min(1, max(0, value.location.x / max(width, 1)))
+                if let duration = current.duration { music.seek(to: fraction * duration) }
+                scrub = nil
+            }
+    }
+
+    /// 곡마다 같은 모양이 나오는 파형 높이(6~26). 이웃 막대와 섞어 부드럽게 만든다.
+    static func heights(count: Int, seed: String) -> [CGFloat] {
+        var state = seed.unicodeScalars.reduce(UInt64(1469598103934665603)) { ($0 ^ UInt64($1.value)) &* 1099511628211 }
+        var raw: [Double] = (0..<count).map { _ in
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            return Double((state >> 33) % 1000) / 1000
+        }
+        // 가운데가 조금 높은 노래 같은 윤곽
+        raw = raw.enumerated().map { index, value in
+            let x = Double(index) / Double(max(1, count - 1))
+            let envelope = 0.55 + 0.45 * sin(x * .pi)
+            return value * envelope
+        }
+        return raw.indices.map { index in
+            let left = raw[max(0, index - 1)]
+            let right = raw[min(raw.count - 1, index + 1)]
+            let smooth = (left + raw[index] * 2 + right) / 4
+            return 6 + CGFloat(smooth) * 20
+        }
+    }
+}
+
+/// "1:23" 같은 시간 글자(길이를 모르면 "-:--")
+private struct TimeLabel: View {
+    let seconds: TimeInterval?
+    let highlighted: Bool
+
+    var body: some View {
+        Text(Self.text(seconds))
+            .font(.suit(12, .bold))
+            .monospacedDigit()
+            .foregroundStyle(highlighted ? Theme.accent : Theme.textGray)
+            .frame(minWidth: 32)
+            .animation(Motion.ease, value: highlighted)
+    }
+
+    static func text(_ seconds: TimeInterval?) -> String {
+        guard let seconds, seconds.isFinite else { return "-:--" }
+        let total = Int(seconds.rounded(.down))
+        return total >= 3600
+            ? String(format: "%d:%02d:%02d", total / 3600, total / 60 % 60, total % 60)
+            : String(format: "%d:%02d", total / 60, total % 60)
     }
 }
 
