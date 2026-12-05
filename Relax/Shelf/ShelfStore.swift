@@ -232,6 +232,17 @@ final class ShelfStore: ObservableObject {
         if case let .files(urls) = clip.content {
             // 파일은 Finder 가 확실히 받는 방식으로 올린다.
             pasteboard.writeObjects(urls as [NSURL])
+        } else if case let .image(data, type, _) = clip.content {
+            // 그림 + 그림 파일 주소를 같이 올린다:
+            // 메모 · 메신저는 그림을, Finder 는 PNG 파일을 붙여 넣는다.
+            let item = NSPasteboardItem()
+            item.setData(data, forType: type)
+            let png = type == .png ? data : NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
+            if type != .png, let png { item.setData(png, forType: .png) }
+            if let png, let fileURL = Self.writeImageFile(png, name: Self.imageFileName(for: clip)) {
+                item.setString(fileURL.absoluteString, forType: .fileURL)
+            }
+            pasteboard.writeObjects([item])
         } else if !clip.snapshot.isEmpty {
             // 복사할 때와 똑같이 되돌려 놓는다(원래 앱이 올린 모든 종류).
             let items = clip.snapshot.map { entry -> NSPasteboardItem in
@@ -259,12 +270,46 @@ final class ShelfStore: ObservableObject {
         }
     }
 
+    /// Finder 에 붙여 넣을 그림 파일을 두는 곳(앱을 켤 때 비운다)
+    nonisolated static var clipFilesFolder: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent(Bundle.main.bundleIdentifier ?? "com.jobokcoder.relax", isDirectory: true)
+            .appendingPathComponent("ClipFiles", isDirectory: true)
+    }
+
+    /// 그림 파일 이름: 브라우저가 같이 올린 파일 이름이 있으면 그 이름(.png), 없으면 "이미지 날짜 시각.png"
+    static func imageFileName(for clip: ClipItem) -> String {
+        let text = clip.snapshot.lazy.compactMap { $0[.string] }.first.flatMap { String(data: $0, encoding: .utf8) }?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let looksLikeName = !text.isEmpty && text.count <= 120 && !text.contains("\n") && !text.contains("/")
+            && text.contains(".")
+        if looksLikeName {
+            return (text as NSString).deletingPathExtension + ".png"
+        }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
+        return "이미지 \(formatter.string(from: Date())).png"
+    }
+
+    private static func writeImageFile(_ png: Data, name: String) -> URL? {
+        let folder = clipFilesFolder.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let url = folder.appendingPathComponent(name)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try png.write(to: url)
+            return url
+        } catch {
+            return nil
+        }
+    }
+
     private var clipTimer: Timer?
     private var lastChangeCount = NSPasteboard.general.changeCount
 
     /// `NSPasteboard.changeCount` 를 0.5초마다 확인한다(개발 지시문 4장).
     func startWatchingClipboard() {
         guard clipTimer == nil else { return }
+        try? FileManager.default.removeItem(at: Self.clipFilesFolder)
         let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.checkClipboard() }
         }
