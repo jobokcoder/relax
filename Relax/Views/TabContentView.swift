@@ -6,13 +6,14 @@ struct TabContentView: View {
     let timer: TimerEngine
     let shelf: ShelfStore
     let calendar: CalendarStore
+    let music: NowPlayingService
     var onOpenCalendar: () -> Void = {}
     var onMemoTextHeight: (CGFloat) -> Void = { _ in }
 
     var body: some View {
         switch tab {
         case .home:
-            HomeTabView(calendar: calendar, onOpenCalendar: onOpenCalendar)
+            HomeTabView(calendar: calendar, music: music, onOpenCalendar: onOpenCalendar)
         case .shelf:
             ShelfTabView(store: shelf)
         case .memo:
@@ -93,7 +94,7 @@ struct RiseIn: ViewModifier {
 }
 
 #Preview("홈 탭 카드") {
-    TabContentView(tab: .home, timer: TimerEngine(), shelf: ShelfStore(), calendar: CalendarStore())
+    TabContentView(tab: .home, timer: TimerEngine(), shelf: ShelfStore(), calendar: CalendarStore(), music: NowPlayingService())
         .frame(width: 748, height: 194)
         .padding()
         .background(.black)

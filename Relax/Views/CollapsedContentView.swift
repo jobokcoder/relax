@@ -5,6 +5,7 @@ struct CollapsedContentView: View {
     let activity: CollapsedActivity
     @ObservedObject var timer: TimerEngine
     @ObservedObject var calendar: CalendarStore
+    @ObservedObject var music: NowPlayingService
     /// 날개 줄 높이(카메라 노치 높이와 같음)
     var wingHeight: CGFloat = Metrics.collapsedHeight
 
@@ -39,6 +40,8 @@ struct CollapsedContentView: View {
             TickRow(count: 12, lit: timer.collapsedTicksOn)
         case .timerDone:
             TickRow(count: 8, lit: 8)
+        case .music:
+            AlbumArt(image: music.artwork, size: 22, radius: 7)
         case .eventSoon:
             Image(systemName: "calendar")
                 .font(.system(size: 10, weight: .bold))
@@ -69,6 +72,9 @@ struct CollapsedContentView: View {
                 .frame(height: 22)
                 .background(Capsule().fill(Theme.accent))
                 .accessibilityLabel("타이머 끝, 누르면 타이머 탭")
+        case let .music(playing):
+            EqualizerBars(count: 4, playing: playing, barWidth: 3, spacing: 3, minHeight: 4, maxHeight: 16, idleHeight: 4)
+                .accessibilityLabel(playing ? "음악 재생 중" : "음악 일시정지")
         case .eventSoon:
             if let event = calendar.soonEvent {
                 Text("\(calendar.minutesUntil(event))분 뒤")

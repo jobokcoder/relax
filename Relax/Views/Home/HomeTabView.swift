@@ -2,9 +2,10 @@ import SwiftUI
 
 /// 홈 탭 (개발 지시문 3-3): 음악 · 날짜 카드 2칸, 폭 비율 1.6 : 1.25.
 /// 거울 카드는 사용자 요청으로 뺐다(2026-12-05).
-/// 음악은 5단계에서 연결한다. 지금 음악 카드는 '음악 없음' 상태를 보여 준다.
+/// 음악 카드는 MusicViews.swift.
 struct HomeTabView: View {
     @ObservedObject var calendar: CalendarStore
+    let music: NowPlayingService
     let onOpenCalendar: () -> Void
 
     var body: some View {
@@ -13,7 +14,7 @@ struct HomeTabView: View {
             let available = proxy.size.width - Metrics.cardGap
             let width = { (index: Int) in available * ratios[index] / ratios.reduce(0, +) }
             HStack(spacing: Metrics.cardGap) {
-                MusicEmptyCard()
+                MusicCard(music: music)
                     .frame(width: width(0))
                     .modifier(RiseIn(index: 0))
                 Group {
@@ -27,38 +28,6 @@ struct HomeTabView: View {
                 .modifier(RiseIn(index: 1))
             }
         }
-    }
-}
-
-// MARK: 음악 (5단계 전까지는 빈 상태)
-
-private struct MusicEmptyCard: View {
-    var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "music.note")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(Color(hex: 0x8E8E95))
-                .frame(width: 52, height: 52)
-                .background(Circle().fill(Theme.pill))
-            Text("재생 중인 음악이 없어요")
-                .font(.suit(16, .bold))
-                .foregroundStyle(Color(hex: 0xE6E6EA))
-            Button {
-                if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Music") {
-                    NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
-                }
-            } label: {
-                Text("음악 앱 열기")
-                    .font(.suit(13, .bold))
-                    .padding(.horizontal, 18)
-                    .frame(height: 36)
-                    .background(Capsule().fill(Theme.subCircle))
-                    .contentShape(Capsule())
-            }
-            .buttonStyle(PressableStyle())
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(CardBackground())
     }
 }
 
@@ -222,17 +191,17 @@ extension CalendarStore {
 }
 
 #Preview("홈 · 일정 있음") {
-    HomeTabView(calendar: .preview(events: true), onOpenCalendar: {})
+    HomeTabView(calendar: .preview(events: true), music: NowPlayingService(), onOpenCalendar: {})
         .frame(width: 748, height: 194).padding().background(.black)
 }
 
 #Preview("홈 · 오늘 일정 없음") {
-    HomeTabView(calendar: .preview(events: false), onOpenCalendar: {})
+    HomeTabView(calendar: .preview(events: false), music: NowPlayingService(), onOpenCalendar: {})
         .frame(width: 748, height: 194).padding().background(.black)
 }
 
 #Preview("홈 · 권한 없음") {
-    HomeTabView(calendar: CalendarStore(), onOpenCalendar: {})
+    HomeTabView(calendar: CalendarStore(), music: NowPlayingService(), onOpenCalendar: {})
         .frame(width: 748, height: 194).padding().background(.black)
 }
 #endif

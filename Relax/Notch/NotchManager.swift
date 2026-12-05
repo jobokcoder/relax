@@ -18,8 +18,8 @@ final class NotchWindowController {
     let model: NotchViewModel
     private let panel: NotchPanel
 
-    init(geometry: NotchGeometry, timer: TimerEngine, shelf: ShelfStore, calendar: CalendarStore) {
-        model = NotchViewModel(geometry: geometry, timer: timer, shelf: shelf, calendar: calendar)
+    init(geometry: NotchGeometry, timer: TimerEngine, shelf: ShelfStore, calendar: CalendarStore, music: NowPlayingService) {
+        model = NotchViewModel(geometry: geometry, timer: timer, shelf: shelf, calendar: calendar, music: music)
 
         let size = CGSize(width: Metrics.windowWidth, height: Metrics.windowHeight)
         let frame = NSRect(
@@ -86,6 +86,8 @@ final class NotchManager {
     private let shelf = ShelfStore()
     /// 캘린더도 하나다.
     private let calendar = CalendarStore()
+    /// 지금 재생 중인 음악도 하나다.
+    private let music = NowPlayingService()
     /// 파일 끌기 감지: 버튼을 누를 때의 끌기 클립보드 번호와 비교한다.
     private let dragPasteboard = NSPasteboard(name: .drag)
     private var dragStartCount = 0
@@ -99,6 +101,7 @@ final class NotchManager {
     func start() {
         shelf.startWatchingClipboard()
         calendar.start()
+        music.start()
         dragStartCount = dragPasteboard.changeCount
         rebuild()
         #if DEBUG
@@ -149,7 +152,7 @@ final class NotchManager {
         controllers = NSScreen.screens.compactMap { screen in
             let geometry = NotchGeometry.detect(on: screen)
             if geometry.isVirtual && lastMode == .hidden { return nil }
-            return NotchWindowController(geometry: geometry, timer: timer, shelf: shelf, calendar: calendar)
+            return NotchWindowController(geometry: geometry, timer: timer, shelf: shelf, calendar: calendar, music: music)
         }
         #if DEBUG
         // 화면 확인용: `-RelaxDebugExpanded YES` 로 실행하면 펼친 상태로 시작한다.

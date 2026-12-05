@@ -28,7 +28,7 @@ struct ExpandedPanelView: View {
             .frame(height: Metrics.topRowHeight)
 
             TabContentView(
-                tab: model.tab, timer: model.timer, shelf: model.shelf, calendar: model.calendar,
+                tab: model.tab, timer: model.timer, shelf: model.shelf, calendar: model.calendar, music: model.music,
                 onOpenCalendar: { model.openCalendar() },
                 onMemoTextHeight: { model.setMemoTextHeight($0) }
             )

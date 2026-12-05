@@ -35,6 +35,7 @@ final class NotchViewModel: ObservableObject {
     let timer: TimerEngine
     let shelf: ShelfStore
     let calendar: CalendarStore
+    let music: NowPlayingService
 
     /// 홈에서 날짜 카드를 눌러 달력을 보고 있는 상태 (3-4)
     @Published private(set) var showingCalendar = false
@@ -52,6 +53,7 @@ final class NotchViewModel: ObservableObject {
     @Published private(set) var nudge: CGFloat = 0
     private var timerObserver: AnyCancellable?
     private var calendarObserver: AnyCancellable?
+    private var musicObserver: AnyCancellable?
     /// 가상 노치에서 마우스가 올라와 6 → 32 로 커진 상태
     @Published private(set) var isPeeking = false
     @Published var tab: NotchTab {
@@ -66,16 +68,20 @@ final class NotchViewModel: ObservableObject {
     private let expandDelay: TimeInterval = 0.15
     private let collapseDelay: TimeInterval = 0.4
 
-    init(geometry: NotchGeometry, timer: TimerEngine, shelf: ShelfStore, calendar: CalendarStore) {
+    init(geometry: NotchGeometry, timer: TimerEngine, shelf: ShelfStore, calendar: CalendarStore, music: NowPlayingService) {
         self.geometry = geometry
         self.timer = timer
         self.shelf = shelf
         self.calendar = calendar
+        self.music = music
         let saved = UserDefaults.standard.string(forKey: Self.lastTabKey)
         tab = saved.flatMap(NotchTab.init(rawValue:)) ?? .home
         activity = CollapsedPriority.resolve(currentInputs)
         // objectWillChange 는 값이 바뀌기 직전에 오므로 다음 차례에 읽는다.
         timerObserver = timer.objectWillChange
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.refreshActivity() }
+        musicObserver = music.objectWillChange
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.refreshActivity() }
         calendarObserver = calendar.$soonEvent
@@ -87,11 +93,12 @@ final class NotchViewModel: ObservableObject {
     // MARK: 접힌 노치 상태
 
     private var currentInputs: CollapsedInputs {
-        // Slack · 음악은 5~6단계에서 연결한다.
+        // Slack 은 6단계에서 연결한다.
         CollapsedInputs(
             timerDone: timer.doneAlert,
             eventSoon: calendar.soonEvent != nil,
-            timerRunning: timer.isRunning
+            timerRunning: timer.isRunning,
+            musicPlaying: music.showsInCollapsed ? music.current?.isPlaying : nil
         )
     }
 
@@ -122,6 +129,8 @@ final class NotchViewModel: ObservableObject {
         case .timerDone, .timerRunning:
             timer.acknowledgeDone()
             tab = .timer
+        case .music:
+            tab = .home
         case .eventSoon:
             // 일정 알림을 누르면 달력으로 바로 간다.
             tab = .home
