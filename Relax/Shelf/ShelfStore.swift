@@ -199,10 +199,14 @@ final class ShelfStore: ObservableObject {
     /// 브라우저의 '이미지 복사'는 그림과 함께 파일 이름 글도 올리므로 그림을 먼저 본다.
     /// 다만 Word · Pages 처럼 서식 있는 글(RTF)이 같이 있으면 글을 복사한 것이라 글로 본다.
     static func content(of pasteboard: NSPasteboard) -> ClipItem.Content? {
+        // 브라우저는 그림과 함께 곧 지워질 임시 파일 주소를 올리기도 한다 → 실제로 있는 파일만 파일로 본다.
         if let urls = pasteboard.readObjects(
             forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]
-        ) as? [URL], !urls.isEmpty {
-            return .files(urls)
+        ) as? [URL] {
+            let existing = urls.filter { FileManager.default.fileExists(atPath: $0.path) }
+            if !existing.isEmpty, image(in: pasteboard) == nil || existing.count == urls.count && !isTemporary(existing) {
+                return .files(existing)
+            }
         }
         let types = pasteboard.types ?? []
         let isRichText = types.contains(.rtf) || types.contains(.rtfd)
@@ -216,8 +220,20 @@ final class ShelfStore: ObservableObject {
         return image(in: pasteboard)
     }
 
+    private static func isTemporary(_ urls: [URL]) -> Bool {
+        let temp = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path
+        return urls.allSatisfy { url in
+            let path = url.resolvingSymlinksInPath().path
+            return path.hasPrefix(temp) || path.hasPrefix("/private/var/folders") || path.hasPrefix("/var/folders")
+        }
+    }
+
     private static func image(in pasteboard: NSPasteboard) -> ClipItem.Content? {
-        for type in [NSPasteboard.PasteboardType.png, .tiff] {
+        // png · tiff 를 먼저, 없으면 webp · jpeg 등 다른 그림 종류도 본다.
+        let others = (pasteboard.types ?? []).filter { type in
+            type != .png && type != .tiff && (UTType(type.rawValue)?.conforms(to: .image) ?? false)
+        }
+        for type in [NSPasteboard.PasteboardType.png, .tiff] + others {
             guard let data = pasteboard.data(forType: type), data.count <= imageByteLimit,
                   let rep = NSBitmapImageRep(data: data) else { continue }
             return .image(data, type, CGSize(width: rep.pixelsWide, height: rep.pixelsHigh))
@@ -230,8 +246,9 @@ final class ShelfStore: ObservableObject {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         if case let .files(urls) = clip.content {
-            // 파일은 Finder 가 확실히 받는 방식으로 올린다.
-            pasteboard.writeObjects(urls as [NSURL])
+            // 파일은 Finder 가 확실히 받는 방식으로 올린다. 그사이 지워진 파일은 뺀다.
+            let existing = urls.filter { FileManager.default.fileExists(atPath: $0.path) }
+            pasteboard.writeObjects((existing.isEmpty ? urls : existing) as [NSURL])
         } else if case let .image(data, type, _) = clip.content {
             // 그림 + 그림 파일 주소를 같이 올린다:
             // 메모 · 메신저는 그림을, Finder 는 PNG 파일을 붙여 넣는다.
@@ -245,12 +262,15 @@ final class ShelfStore: ObservableObject {
             pasteboard.writeObjects([item])
         } else if !clip.snapshot.isEmpty {
             // 복사할 때와 똑같이 되돌려 놓는다(원래 앱이 올린 모든 종류).
-            let items = clip.snapshot.map { entry -> NSPasteboardItem in
+            let items = clip.snapshot.filter { !$0.isEmpty }.map { entry -> NSPasteboardItem in
                 let item = NSPasteboardItem()
                 for (type, data) in entry { item.setData(data, forType: type) }
                 return item
             }
-            pasteboard.writeObjects(items)
+            if items.isEmpty || !pasteboard.writeObjects(items), case let .text(text) = clip.content {
+                pasteboard.clearContents()
+                pasteboard.setString(text, forType: .string)
+            }
         } else {
             switch clip.content {
             case let .text(text):

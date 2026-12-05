@@ -252,13 +252,16 @@ final class ShelfStoreTests: XCTestCase {
         pasteboard.setString("글", forType: .string)
         XCTAssertEqual(ShelfStore.content(of: pasteboard), .text("글"))
 
-        let url = URL(fileURLWithPath: "/tmp/보고서.pdf")
+        // 실제로 있는 파일만 파일로 본다.
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let url = root.appendingPathComponent("보고서.pdf")
+        FileManager.default.createFile(atPath: url.path, contents: Data())
         pasteboard.clearContents()
         pasteboard.writeObjects([url as NSURL])
         XCTAssertEqual(ShelfStore.content(of: pasteboard), .files([url]))
 
         let store = ShelfStore(root: root)
-        store.addClip(.files([url, URL(fileURLWithPath: "/tmp/b.txt")]))
+        store.addClip(.files([url, root.appendingPathComponent("b.txt")]))
         XCTAssertEqual(store.clips.first?.title, "보고서.pdf 외 1개")
     }
 
