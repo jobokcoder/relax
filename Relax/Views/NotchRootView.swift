@@ -30,7 +30,7 @@ struct NotchRootView: View {
 
             if !model.isExpanded && model.activity != .none {
                 CollapsedContentView(
-                    activity: model.activity, timer: timer, calendar: model.calendar, music: model.music, wingHeight: model.collapsedHeight
+                    activity: model.activity, timer: timer, calendar: model.calendar, music: model.music, slack: model.slack, wingHeight: model.collapsedHeight
                 )
                     .frame(width: Metrics.collapsedWidth, height: model.collapsedContentHeight, alignment: .top)
                     .id(activityKey)
@@ -69,17 +69,17 @@ struct NotchRootView: View {
 }
 
 #Preview("접힘 · 실제 노치") {
-    NotchRootView(model: NotchViewModel(geometry: .previewHardware, timer: TimerEngine(), shelf: ShelfStore(), calendar: CalendarStore(), music: NowPlayingService()))
+    NotchRootView(model: NotchViewModel(geometry: .previewHardware, timer: TimerEngine(), shelf: ShelfStore(), calendar: CalendarStore(), music: NowPlayingService(), slack: SlackWatcher()))
         .background(Color(hex: 0xE9EBEF))
 }
 
 #Preview("접힘 · 가상 노치") {
-    NotchRootView(model: NotchViewModel(geometry: .previewVirtual, timer: TimerEngine(), shelf: ShelfStore(), calendar: CalendarStore(), music: NowPlayingService()))
+    NotchRootView(model: NotchViewModel(geometry: .previewVirtual, timer: TimerEngine(), shelf: ShelfStore(), calendar: CalendarStore(), music: NowPlayingService(), slack: SlackWatcher()))
         .background(Color(hex: 0xE9EBEF))
 }
 
 #Preview("펼침") {
-    let model = NotchViewModel(geometry: .previewHardware, timer: TimerEngine(), shelf: ShelfStore(), calendar: CalendarStore(), music: NowPlayingService())
+    let model = NotchViewModel(geometry: .previewHardware, timer: TimerEngine(), shelf: ShelfStore(), calendar: CalendarStore(), music: NowPlayingService(), slack: SlackWatcher())
     model.expand()
     return NotchRootView(model: model)
         .background(Color(hex: 0xE9EBEF))

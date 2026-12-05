@@ -18,8 +18,8 @@ final class NotchWindowController {
     let model: NotchViewModel
     private let panel: NotchPanel
 
-    init(geometry: NotchGeometry, timer: TimerEngine, shelf: ShelfStore, calendar: CalendarStore, music: NowPlayingService) {
-        model = NotchViewModel(geometry: geometry, timer: timer, shelf: shelf, calendar: calendar, music: music)
+    init(geometry: NotchGeometry, timer: TimerEngine, shelf: ShelfStore, calendar: CalendarStore, music: NowPlayingService, slack: SlackWatcher) {
+        model = NotchViewModel(geometry: geometry, timer: timer, shelf: shelf, calendar: calendar, music: music, slack: slack)
 
         let size = CGSize(width: Metrics.windowWidth, height: Metrics.windowHeight)
         let frame = NSRect(
@@ -88,6 +88,8 @@ final class NotchManager {
     private let calendar = CalendarStore()
     /// 지금 재생 중인 음악도 하나다.
     private let music = NowPlayingService()
+    /// Slack 알림(맥 알림 기록 읽기)도 하나다.
+    private let slack = SlackWatcher()
     /// 파일 끌기 감지: 버튼을 누를 때의 끌기 클립보드 번호와 비교한다.
     private let dragPasteboard = NSPasteboard(name: .drag)
     private var dragStartCount = 0
@@ -102,6 +104,7 @@ final class NotchManager {
         shelf.startWatchingClipboard()
         calendar.start()
         music.start()
+        slack.start()
         dragStartCount = dragPasteboard.changeCount
         rebuild()
         #if DEBUG
@@ -152,7 +155,7 @@ final class NotchManager {
         controllers = NSScreen.screens.compactMap { screen in
             let geometry = NotchGeometry.detect(on: screen)
             if geometry.isVirtual && lastMode == .hidden { return nil }
-            return NotchWindowController(geometry: geometry, timer: timer, shelf: shelf, calendar: calendar, music: music)
+            return NotchWindowController(geometry: geometry, timer: timer, shelf: shelf, calendar: calendar, music: music, slack: slack)
         }
         #if DEBUG
         // 화면 확인용: `-RelaxDebugExpanded YES` 로 실행하면 펼친 상태로 시작한다.
@@ -162,6 +165,10 @@ final class NotchManager {
         // `-RelaxDebugDropping YES`: 끌어다 놓기 패널로 시작
         if UserDefaults.standard.bool(forKey: "RelaxDebugDropping") {
             controllers.forEach { $0.model.debugShowDrop() }
+        }
+        // `-RelaxDebugSlack YES`: 가짜 Slack 알림을 5초 동안 띄운다
+        if UserDefaults.standard.bool(forKey: "RelaxDebugSlack") {
+            slack.debugShow(SlackMessage(id: 1, sender: "김민지", text: "회의 자료 올려 두었어요, 확인 부탁드려요", date: Date()))
         }
         // `-RelaxDebugCalendar YES`: 달력 화면으로 시작
         if UserDefaults.standard.bool(forKey: "RelaxDebugCalendar") {

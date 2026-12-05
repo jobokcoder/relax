@@ -6,6 +6,7 @@ struct CollapsedContentView: View {
     @ObservedObject var timer: TimerEngine
     @ObservedObject var calendar: CalendarStore
     @ObservedObject var music: NowPlayingService
+    @ObservedObject var slack: SlackWatcher
     /// 날개 줄 높이(카메라 노치 높이와 같음)
     var wingHeight: CGFloat = Metrics.collapsedHeight
 
@@ -16,8 +17,8 @@ struct CollapsedContentView: View {
                 Spacer(minLength: 0)
                 right
             }
-            .padding(.leading, activity == .eventSoon ? 16 : 12)
-            .padding(.trailing, activity == .timerDone ? 8 : (activity == .eventSoon ? 16 : 12))
+            .padding(.leading, activity.isTwoLine ? 16 : 12)
+            .padding(.trailing, activity == .timerDone ? 8 : (activity.isTwoLine ? 16 : 12))
             .frame(height: wingHeight)
 
             // 두 줄 알림: 카메라 아래 줄에 제목
@@ -30,6 +31,21 @@ struct CollapsedContentView: View {
                     .padding(.horizontal, 24)
                     .frame(maxHeight: .infinity)
             }
+            // Slack: 카메라 아래 줄에 [보낸 사람] · [메시지 첫 줄], 아래 가장자리 보라 줄이 5초 동안 줄어든다.
+            if activity == .slack, let message = slack.showing {
+                (Text(message.sender).font(.suit(13, .bold)).foregroundColor(Theme.textWhite)
+                    + Text(message.text.isEmpty ? "" : " · " + message.text)
+                        .font(.suit(13, .medium)).foregroundColor(Theme.textLightGray))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .padding(.horizontal, 24)
+                    .frame(maxHeight: .infinity)
+                    .overlay(alignment: .bottom) {
+                        SlackCountdownLine(id: message.id)
+                            .padding(.horizontal, 40)
+                            .padding(.bottom, 7)
+                    }
+            }
         }
     }
 
@@ -40,6 +56,13 @@ struct CollapsedContentView: View {
             TickRow(count: 12, lit: timer.collapsedTicksOn)
         case .timerDone:
             TickRow(count: 8, lit: 8)
+        case .slack:
+            Image(systemName: "person.fill")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(.black)
+                .frame(width: 20, height: 20)
+                .background(Circle().fill(Theme.slack))
+                .accessibilityHidden(true)
         case .music:
             AlbumArt(image: music.artwork, size: 22, radius: 7)
         case .eventSoon:
@@ -72,6 +95,11 @@ struct CollapsedContentView: View {
                 .frame(height: 22)
                 .background(Capsule().fill(Theme.accent))
                 .accessibilityLabel("타이머 끝, 누르면 타이머 탭")
+        case .slack:
+            Text("Slack")
+                .font(.suit(12, .bold))
+                .foregroundStyle(Theme.slack)
+                .accessibilityLabel("Slack 메시지, 누르면 Slack 앱 열림")
         case let .music(playing):
             EqualizerBars(count: 4, playing: playing, barWidth: 3, spacing: 3, minHeight: 4, maxHeight: 16, idleHeight: 4)
                 .accessibilityLabel(playing ? "음악 재생 중" : "음악 일시정지")
@@ -104,5 +132,27 @@ private struct TickRow: View {
         }
         .animation(Motion.ease, value: lit)
         .accessibilityHidden(true)
+    }
+}
+
+/// Slack 알림 아래 보라 줄: 5초 동안 왼쪽으로 줄어든다.
+private struct SlackCountdownLine: View {
+    let id: Int64
+    @State private var remaining: CGFloat = 1
+
+    var body: some View {
+        Capsule()
+            .fill(Theme.slack)
+            .frame(height: 3)
+            .scaleEffect(x: remaining, y: 1, anchor: .leading)
+            .onAppear { start() }
+            .onChange(of: id) { _, _ in start() }
+            .accessibilityHidden(true)
+    }
+
+    private func start() {
+        remaining = 1
+        // 내용이 0.45초 뒤에 들어오므로 그만큼 빼고 줄인다.
+        withAnimation(.linear(duration: SlackWatcher.showDuration - 0.45)) { remaining = 0 }
     }
 }

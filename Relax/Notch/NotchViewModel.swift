@@ -36,6 +36,7 @@ final class NotchViewModel: ObservableObject {
     let shelf: ShelfStore
     let calendar: CalendarStore
     let music: NowPlayingService
+    let slack: SlackWatcher
 
     /// 홈에서 날짜 카드를 눌러 달력을 보고 있는 상태 (3-4)
     @Published private(set) var showingCalendar = false
@@ -54,6 +55,7 @@ final class NotchViewModel: ObservableObject {
     private var timerObserver: AnyCancellable?
     private var calendarObserver: AnyCancellable?
     private var musicObserver: AnyCancellable?
+    private var slackObserver: AnyCancellable?
     /// 가상 노치에서 마우스가 올라와 6 → 32 로 커진 상태
     @Published private(set) var isPeeking = false
     @Published var tab: NotchTab {
@@ -68,17 +70,22 @@ final class NotchViewModel: ObservableObject {
     private let expandDelay: TimeInterval = 0.15
     private let collapseDelay: TimeInterval = 0.4
 
-    init(geometry: NotchGeometry, timer: TimerEngine, shelf: ShelfStore, calendar: CalendarStore, music: NowPlayingService) {
+    init(geometry: NotchGeometry, timer: TimerEngine, shelf: ShelfStore, calendar: CalendarStore, music: NowPlayingService, slack: SlackWatcher) {
         self.geometry = geometry
         self.timer = timer
         self.shelf = shelf
         self.calendar = calendar
         self.music = music
+        self.slack = slack
         let saved = UserDefaults.standard.string(forKey: Self.lastTabKey)
         tab = saved.flatMap(NotchTab.init(rawValue:)) ?? .home
         activity = CollapsedPriority.resolve(currentInputs)
         // objectWillChange 는 값이 바뀌기 직전에 오므로 다음 차례에 읽는다.
         timerObserver = timer.objectWillChange
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.refreshActivity() }
+        slackObserver = slack.$showing
+            .removeDuplicates()
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.refreshActivity() }
         musicObserver = music.objectWillChange
@@ -93,11 +100,11 @@ final class NotchViewModel: ObservableObject {
     // MARK: 접힌 노치 상태
 
     private var currentInputs: CollapsedInputs {
-        // Slack 은 6단계에서 연결한다.
         CollapsedInputs(
             timerDone: timer.doneAlert,
             eventSoon: calendar.soonEvent != nil,
             timerRunning: timer.isRunning,
+            slackMessage: slack.showing != nil,
             musicPlaying: music.showsInCollapsed ? music.current?.isPlaying : nil
         )
     }
@@ -129,6 +136,10 @@ final class NotchViewModel: ObservableObject {
         case .timerDone, .timerRunning:
             timer.acknowledgeDone()
             tab = .timer
+        case .slack:
+            // Slack 알림을 누르면 펼치지 않고 Slack 앱을 연다.
+            slack.openSlack()
+            return
         case .music:
             tab = .home
         case .eventSoon:

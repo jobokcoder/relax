@@ -1,0 +1,182 @@
+import AppKit
+import Combine
+import Foundation
+import SQLite3
+
+/// Slack 에서 온 알림 하나
+struct SlackMessage: Equatable, Identifiable {
+    let id: Int64
+    let sender: String
+    let text: String
+    let date: Date
+}
+
+/// Slack 멘션 · DM 알림 (개발 지시문 3-1 · 6단계, 사용자 선택: B 맥 알림 기록 읽기).
+///
+/// Slack 앱이 맥에 띄운 알림을 맥 알림 기록(sqlite)에서 읽는다. 토큰이 필요 없지만
+/// 알림 기록은 보호 폴더라 Relax 에 '전체 디스크 접근 권한'이 있어야 한다. 권한이 없거나
+/// 비공식 형식이 바뀌어 읽지 못하면 Slack 알림만 조용히 빠진다(3-11).
+@MainActor
+final class SlackWatcher: ObservableObject {
+    enum Access: Equatable { case unknown, granted, denied }
+
+    nonisolated static let slackBundleID = "com.tinyspeck.slackmacgap"
+    /// 접힌 노치에 보이는 시간(초): 보라 줄이 이만큼 동안 줄어든다.
+    static let showDuration: TimeInterval = 5
+
+    @Published private(set) var access: Access = .unknown
+    /// 지금 접힌 노치에 보여 줄 메시지(5초 동안)
+    @Published private(set) var showing: SlackMessage?
+
+    private var lastRecordID: Int64?
+    private var pollTimer: Timer?
+    private var hideWork: DispatchWorkItem?
+
+    nonisolated static var databaseURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Group Containers/group.com.apple.usernoted/db2/db")
+    }
+
+    func start() {
+        poll()
+        let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.poll() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        pollTimer = timer
+    }
+
+    /// 2초마다 새 Slack 알림이 있는지 본다. 처음에는 지금까지 쌓인 것은 건너뛴다.
+    private func poll() {
+        let since = lastRecordID
+        Task.detached(priority: .utility) {
+            let result = Self.read(after: since)
+            await MainActor.run { self.handle(result) }
+        }
+    }
+
+    private func handle(_ result: ReadResult) {
+        switch result {
+        case .denied:
+            if access != .denied { access = .denied }
+        case let .records(maxID, messages):
+            if access != .granted { access = .granted }
+            let isFirst = lastRecordID == nil
+            lastRecordID = max(lastRecordID ?? 0, maxID)
+            // 앱을 켜기 전에 온 알림은 보여 주지 않는다.
+            if !isFirst, let newest = messages.last { show(newest) }
+        }
+        writeDebugStatus()
+    }
+
+    private func show(_ message: SlackMessage) {
+        hideWork?.cancel()
+        showing = message
+        let work = DispatchWorkItem { [weak self] in self?.showing = nil }
+        hideWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.showDuration, execute: work)
+    }
+
+    /// 접힌 노치의 Slack 알림을 눌렀을 때: Slack 앱을 앞으로 가져온다.
+    func openSlack() {
+        hideWork?.cancel()
+        showing = nil
+        if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.slackBundleID) {
+            NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+        }
+    }
+
+    /// 시스템 설정의 '전체 디스크 접근 권한' 화면을 연다(7단계 설정 · 첫 실행 화면에서도 씀).
+    func openFullDiskAccessSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    // MARK: 알림 기록 읽기
+
+    enum ReadResult {
+        case denied
+        case records(maxID: Int64, messages: [SlackMessage])
+    }
+
+    /// 알림 기록에서 Slack 알림을 읽는다. `after` 가 없으면 가장 큰 번호만 알아낸다.
+    nonisolated static func read(after: Int64?) -> ReadResult {
+        var db: OpaquePointer?
+        let flags = SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX
+        guard sqlite3_open_v2(databaseURL.path, &db, flags, nil) == SQLITE_OK, let db else {
+            sqlite3_close(db)
+            return .denied
+        }
+        defer { sqlite3_close(db) }
+        sqlite3_busy_timeout(db, 500)
+
+        let sql = """
+            SELECT r.rec_id, r.data, r.delivered_date
+            FROM record r JOIN app a ON a.app_id = r.app_id
+            WHERE a.identifier = ? AND r.rec_id > ?
+            ORDER BY r.rec_id
+            """
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            // 파일은 열려도 보호 폴더면 읽을 때 실패한다.
+            return .denied
+        }
+        defer { sqlite3_finalize(statement) }
+        let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+        sqlite3_bind_text(statement, 1, slackBundleID, -1, transient)
+        sqlite3_bind_int64(statement, 2, after ?? 0)
+
+        var maxID = after ?? 0
+        var messages: [SlackMessage] = []
+        while true {
+            let step = sqlite3_step(statement)
+            if step == SQLITE_DONE { break }
+            guard step == SQLITE_ROW else { return after == nil ? .denied : .records(maxID: maxID, messages: messages) }
+            let id = sqlite3_column_int64(statement, 0)
+            maxID = max(maxID, id)
+            guard after != nil, let blob = sqlite3_column_blob(statement, 1) else { continue }
+            let data = Data(bytes: blob, count: Int(sqlite3_column_bytes(statement, 1)))
+            let date = Date(timeIntervalSinceReferenceDate: sqlite3_column_double(statement, 2))
+            if let message = parse(id: id, data: data, date: date) { messages.append(message) }
+        }
+        // 처음 읽을 때는 Slack 알림이 없어도 전체에서 가장 큰 번호를 기억해 둔다.
+        if after == nil, maxID == 0 {
+            var maxStatement: OpaquePointer?
+            if sqlite3_prepare_v2(db, "SELECT IFNULL(MAX(rec_id), 0) FROM record", -1, &maxStatement, nil) == SQLITE_OK,
+               sqlite3_step(maxStatement) == SQLITE_ROW {
+                maxID = sqlite3_column_int64(maxStatement, 0)
+            }
+            sqlite3_finalize(maxStatement)
+        }
+        return .records(maxID: maxID, messages: messages)
+    }
+
+    /// 알림 내용(plist): req.titl 제목, req.subt 부제목, req.body 본문
+    nonisolated static func parse(id: Int64, data: Data, date: Date) -> SlackMessage? {
+        guard let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              let request = plist["req"] as? [String: Any] else { return nil }
+        let title = (request["titl"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let subtitle = (request["subt"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let body = (request["body"] as? String) ?? ""
+        let firstLine = body.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+        // 채널 알림은 제목이 채널, 부제목이 보낸 사람인 경우가 있다.
+        let sender = subtitle.isEmpty ? title : subtitle
+        guard !sender.isEmpty || !firstLine.isEmpty else { return nil }
+        return SlackMessage(id: id, sender: sender.isEmpty ? "Slack" : sender, text: firstLine, date: date)
+    }
+
+    private func writeDebugStatus() {
+        #if DEBUG
+        let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("com.jobokcoder.relax", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let text = "access=\(access) lastRecordID=\(lastRecordID.map(String.init) ?? "nil") showing=\(showing?.sender ?? "-")\n"
+        try? text.write(to: folder.appendingPathComponent("slack-status.txt"), atomically: true, encoding: .utf8)
+        #endif
+    }
+
+    #if DEBUG
+    func debugShow(_ message: SlackMessage) { show(message) }
+    #endif
+}

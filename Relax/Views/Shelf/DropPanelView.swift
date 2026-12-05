@@ -103,7 +103,7 @@ private struct DropZoneView: View {
 }
 
 #Preview("끌어다 놓기") {
-    let model = NotchViewModel(geometry: .previewHardware, timer: TimerEngine(), shelf: ShelfStore(), calendar: CalendarStore(), music: NowPlayingService())
+    let model = NotchViewModel(geometry: .previewHardware, timer: TimerEngine(), shelf: ShelfStore(), calendar: CalendarStore(), music: NowPlayingService(), slack: SlackWatcher())
     return DropPanelView(model: model)
         .frame(width: Metrics.expandedWidth, height: 226)
         .background(.black)

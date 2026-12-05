@@ -1,0 +1,28 @@
+import XCTest
+@testable import Relax
+
+final class SlackWatcherTests: XCTestCase {
+    private func blob(_ request: [String: Any]) throws -> Data {
+        try PropertyListSerialization.data(fromPropertyList: ["app": "com.tinyspeck.slackmacgap", "req": request], format: .binary, options: 0)
+    }
+
+    func testDirectMessageUsesTitleAsSender() throws {
+        let message = SlackWatcher.parse(id: 7, data: try blob(["titl": "김민지", "body": "회의 자료 올렸어요\n두 번째 줄"]), date: Date())
+        XCTAssertEqual(message?.sender, "김민지")
+        XCTAssertEqual(message?.text, "회의 자료 올렸어요")
+    }
+
+    func testChannelMentionPrefersSubtitleAsSender() throws {
+        let message = SlackWatcher.parse(id: 8, data: try blob(["titl": "#개발", "subt": "이준호", "body": "@나 확인 부탁"]), date: Date())
+        XCTAssertEqual(message?.sender, "이준호")
+    }
+
+    func testBrokenDataIsIgnored() {
+        XCTAssertNil(SlackWatcher.parse(id: 9, data: Data("엉뚱한 값".utf8), date: Date()))
+    }
+
+    func testSlackPriorityIsBelowTimerAboveMusic() {
+        XCTAssertEqual(CollapsedPriority.resolve(CollapsedInputs(timerRunning: true, slackMessage: true)), .timerRunning)
+        XCTAssertEqual(CollapsedPriority.resolve(CollapsedInputs(slackMessage: true, musicPlaying: true)), .slack)
+    }
+}
