@@ -253,6 +253,11 @@ final class ShelfStore: ObservableObject {
         if case let .files(urls) = clip.content {
             // 파일은 Finder 가 확실히 받는 방식으로 올린다. 그사이 지워진 파일은 뺀다.
             let existing = urls.filter { FileManager.default.fileExists(atPath: $0.path) }
+            // 바탕화면 · 문서 · 다운로드는 macOS 가 지키는 폴더라, 읽을 권한이 없으면
+            // 클립보드가 파일을 버린다. 한 번 열어 보면 macOS 가 권한을 묻는다(처음 한 번).
+            for url in existing where !url.hasDirectoryPath {
+                try? FileHandle(forReadingFrom: url).close()
+            }
             pasteboard.writeObjects((existing.isEmpty ? urls : existing) as [NSURL])
         } else if case let .image(data, type, _) = clip.content {
             // 그림 + 그림 파일 주소를 같이 올린다:
