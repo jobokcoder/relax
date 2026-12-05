@@ -65,6 +65,43 @@ enum EventDraft {
         let shown = hour % 12 == 0 ? 12 : hour % 12
         return String(format: "%@ %d:%02d", half, shown, minute)
     }
+
+    // MARK: 기간(여러 날)
+
+    /// 두 날(드래그 시작 · 끝, 순서 무관)을 0시로 맞추고 시작 ≤ 종료로 정렬한다.
+    nonisolated static func normalizedRange(_ a: Date, _ b: Date, calendar: Calendar = CalendarStore.koreanCalendar) -> (start: Date, end: Date) {
+        let x = calendar.startOfDay(for: a), y = calendar.startOfDay(for: b)
+        return x <= y ? (x, y) : (y, x)
+    }
+
+    /// 기간의 날 수(시작 · 종료 포함). 같은 날이면 1.
+    nonisolated static func dayCount(from start: Date, to end: Date, calendar: Calendar = CalendarStore.koreanCalendar) -> Int {
+        let range = normalizedRange(start, end, calendar: calendar)
+        return (calendar.dateComponents([.day], from: range.start, to: range.end).day ?? 0) + 1
+    }
+
+    /// 저장할 시작 · 종료 시각.
+    /// 종일: 시작일 0시 ~ 종료일 0시(EventKit 종일 일정은 끝날 0시를 넣으면 그날까지 포함한다).
+    /// 시간 있음: 시작일 시작 시각 ~ 종료일 (시작 시각 + 길이).
+    nonisolated static func eventDates(
+        start: Date, end: Date?, startMinutes: Int, length: Length, calendar: Calendar = CalendarStore.koreanCalendar
+    ) -> (start: Date, end: Date, allDay: Bool) {
+        let range = normalizedRange(start, end ?? start, calendar: calendar)
+        if length == .allDay { return (range.start, range.end, true) }
+        let begin = calendar.date(byAdding: .minute, value: startMinutes, to: range.start) ?? range.start
+        let finish = calendar.date(byAdding: .minute, value: startMinutes + length.rawValue, to: range.end) ?? range.end
+        return (begin, finish, false)
+    }
+
+    /// "12월 8일 – 11일 · 4일", 달이 바뀌면 "12월 30일 – 1월 2일 · 4일". 같은 날이면 nil.
+    nonisolated static func rangeText(_ start: Date, _ end: Date, calendar: Calendar = CalendarStore.koreanCalendar) -> String? {
+        let range = normalizedRange(start, end, calendar: calendar)
+        guard range.start != range.end else { return nil }
+        let a = calendar.dateComponents([.month, .day], from: range.start)
+        let b = calendar.dateComponents([.month, .day], from: range.end)
+        let tail = a.month == b.month ? "\(b.day ?? 0)일" : "\(b.month ?? 0)월 \(b.day ?? 0)일"
+        return "\(a.month ?? 0)월 \(a.day ?? 0)일 – \(tail) · \(dayCount(from: range.start, to: range.end, calendar: calendar))일"
+    }
 }
 
 /// 일정을 넣을 수 있는 캘린더 하나(메뉴에 보이는 것)
@@ -103,14 +140,15 @@ extension CalendarStore {
     /// 일정을 macOS 캘린더에 바로 저장하고 목록을 새로 읽는다. 저장한 일정의 식별자를 돌려준다.
     @discardableResult
     func addEvent(
-        title: String, day: Date, startMinutes: Int, length: EventDraft.Length, calendarID: String?, notes: String? = nil
+        title: String, day: Date, endDay: Date? = nil, startMinutes: Int, length: EventDraft.Length,
+        calendarID: String?, notes: String? = nil
     ) throws -> String? {
         guard access == .granted else { throw AddError.noAccess }
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw AddError.emptyTitle }
         let calendar = calendarID.flatMap { eventStore.calendar(withIdentifier: $0) } ?? eventStore.defaultCalendarForNewEvents
         guard let calendar, calendar.allowsContentModifications else { throw AddError.noCalendar }
-        let dayStart = Self.koreanCalendar.startOfDay(for: day)
+        let dates = EventDraft.eventDates(start: day, end: endDay, startMinutes: startMinutes, length: length, calendar: Self.koreanCalendar)
         let event = EKEvent(eventStore: eventStore)
         event.title = trimmed
         event.calendar = calendar
@@ -118,15 +156,9 @@ extension CalendarStore {
         if let text = notes?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
             event.notes = text
         }
-        if length == .allDay {
-            event.isAllDay = true
-            event.startDate = dayStart
-            event.endDate = dayStart
-        } else {
-            let start = dayStart.addingTimeInterval(TimeInterval(startMinutes * 60))
-            event.startDate = start
-            event.endDate = start.addingTimeInterval(TimeInterval(length.rawValue * 60))
-        }
+        event.isAllDay = dates.allDay
+        event.startDate = dates.start
+        event.endDate = dates.end
         try eventStore.save(event, span: .thisEvent)
         reload()
         return event.eventIdentifier

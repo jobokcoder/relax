@@ -8,6 +8,8 @@ struct AddEventForm: View {
     @ObservedObject var calendar: CalendarStore
     /// 고른 날(날짜 스테퍼 · 칩으로 바꾸면 달력의 고른 날도 같이 바뀌고, 달이 넘어가면 달도 따라감)
     @Binding var day: Date
+    /// 기간의 끝 날(하루면 nil). 큰 달력에서 끌거나 팝업 달력에서 끌면 생긴다.
+    @Binding var endDay: Date?
     let onClose: () -> Void
 
     @State private var title = ""
@@ -18,6 +20,8 @@ struct AddEventForm: View {
     @State private var flash = false
     @State private var error: String?
     @State private var saving = false
+    /// 날짜 팝업 달력이 열렸는지
+    @State private var picking = false
     @AppStorage(CalendarStore.lastCalendarKey) private var calendarID = ""
     @FocusState private var titleFocused: Bool
     @FocusState private var notesFocused: Bool
@@ -41,11 +45,48 @@ struct AddEventForm: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 settingsColumn
                     .frame(width: 360)
+                    .overlay {
+                        // 날짜 팝업: 오른쪽 설정 칸을 사방 6pt 넘게 덮는다.
+                        if picking {
+                            MiniCalendarPopup(start: day, end: endDay, onPick: pick) { closePicker() }
+                                .padding(-6)
+                                .transition(
+                                    .scale(scale: 0.9, anchor: .top)
+                                        .combined(with: .offset(y: 6))
+                                        .combined(with: .opacity)
+                                )
+                                .zIndex(1)
+                        }
+                    }
             }
             .frame(maxHeight: .infinity)
         }
         .onAppear(perform: prepare)
-        .onExitCommand(perform: onClose)
+        .onExitCommand(perform: escape)
+    }
+
+    /// 팝업 애니메이션: 스프링(동작 줄이기면 짧은 페이드)
+    private var popupMotion: Animation {
+        Motion.reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.36, dampingFraction: 0.8)
+    }
+
+    /// Esc · 닫기 X: 팝업이 열려 있으면 팝업만 닫는다.
+    private func escape() {
+        if picking { closePicker() } else { onClose() }
+    }
+
+    private func closePicker() {
+        withAnimation(popupMotion) { picking = false }
+    }
+
+    /// 팝업에서 고른 날 · 기간. 기간이면 길이는 종일.
+    private func pick(_ start: Date, _ end: Date?) {
+        withAnimation(Motion.ease) {
+            day = start
+            endDay = end
+            if end != nil { length = .allDay }
+        }
+        closePicker()
     }
 
     // MARK: 줄
@@ -53,7 +94,7 @@ struct AddEventForm: View {
     /// 윗줄(34): 닫기 X · "새 일정" · 안내 · 캘린더 칩 · 저장
     private var header: some View {
         HStack(spacing: 10) {
-            Button(action: onClose) {
+            Button(action: escape) {
                 Image(systemName: "xmark")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(Theme.textLightGray)
@@ -131,8 +172,9 @@ struct AddEventForm: View {
         return VStack(spacing: 0) {
             HStack(spacing: 6) {
                 dateStepper
-                QuickChip(title: "오늘", selected: cal.isDate(day, inSameDayAs: today), height: 40) { setDay(today) }
-                QuickChip(title: "내일", selected: cal.isDate(day, inSameDayAs: tomorrow), height: 40) { setDay(tomorrow) }
+                // 기간이면 두 칩 모두 꺼짐, 누르면 그 날 하나로 돌아간다.
+                QuickChip(title: "오늘", selected: endDay == nil && cal.isDate(day, inSameDayAs: today), height: 40) { setDay(today) }
+                QuickChip(title: "내일", selected: endDay == nil && cal.isDate(day, inSameDayAs: tomorrow), height: 40) { setDay(tomorrow) }
             }
             Spacer(minLength: 6)
             timeStepper
@@ -150,16 +192,32 @@ struct AddEventForm: View {
         .frame(maxHeight: .infinity)
     }
 
-    /// ‹ 12월 5일 금요일 › (하루씩)
+    /// 날짜 줄의 글: 하루면 "12월 5일 금요일", 기간이면 "12월 8일 – 11일 · 4일"
+    private var dateText: String {
+        if let endDay, let text = EventDraft.rangeText(day, endDay, calendar: cal) { return text }
+        return Self.dayText.string(from: day)
+    }
+
+    /// ‹ [달력 아이콘 날짜] › : 화살표는 하루씩(기간이면 기간 전체를) 옮기고, 가운데를 누르면 팝업 달력
     private var dateStepper: some View {
         HStack(spacing: 0) {
             stepIcon("chevron.left", label: "하루 앞", disabled: false) { moveDay(-1) }
-            Text(Self.dayText.string(from: day))
-                .font(.suit(13, .bold))
-                .minimumScaleFactor(0.85)
-                .lineLimit(1)
-                .contentTransition(.numericText())
-                .frame(maxWidth: .infinity)
+            Button { withAnimation(popupMotion) { picking.toggle() } } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "calendar")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(Theme.clipboard)
+                    Text(dateText)
+                        .font(.suit(13, .extrabold))
+                        .minimumScaleFactor(0.8)
+                        .lineLimit(1)
+                        .contentTransition(.numericText())
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressableStyle())
+            .accessibilityLabel("날짜 \(dateText), 달력 열기")
             stepIcon("chevron.right", label: "하루 뒤", disabled: false) { moveDay(1) }
         }
         .frame(height: 40)
@@ -300,13 +358,21 @@ struct AddEventForm: View {
         withAnimation(Motion.ease) { start = min(max(0, start + delta), EventDraft.lastStart) }
     }
 
+    /// 하루씩 옮기기. 기간이면 시작 · 끝을 함께 옮긴다.
     private func moveDay(_ delta: Int) {
         guard let next = cal.date(byAdding: .day, value: delta, to: day) else { return }
-        withAnimation(Motion.ease) { day = next }
+        withAnimation(Motion.ease) {
+            day = next
+            if let end = endDay { endDay = cal.date(byAdding: .day, value: delta, to: end) }
+        }
     }
 
+    /// 칩: 그 날 하나로(기간을 지운다)
     private func setDay(_ target: Date) {
-        withAnimation(Motion.ease) { day = target }
+        withAnimation(Motion.ease) {
+            day = target
+            endDay = nil
+        }
     }
 
     private func setTime(_ minutes: Int) {
@@ -327,6 +393,8 @@ struct AddEventForm: View {
 
     private func prepare() {
         start = EventDraft.defaultStart(for: day)
+        // 큰 달력에서 끌어 온 기간이면 종일로 시작
+        if endDay != nil { length = .allDay }
         #if DEBUG
         if let text = UserDefaults.standard.string(forKey: "RelaxDebugAddEvent") {
             title = text
@@ -336,6 +404,16 @@ struct AddEventForm: View {
             if UserDefaults.standard.bool(forKey: "RelaxDebugAddEventQuick") {
                 setDay(cal.date(byAdding: .day, value: 1, to: Date()) ?? Date())
                 setTime(19 * 60)
+            }
+            // `-RelaxDebugAddEventRange 4`: 큰 달력에서 고른 날부터 4일을 끌어 온 것처럼(종일)
+            let span = UserDefaults.standard.integer(forKey: "RelaxDebugAddEventRange")
+            if span > 1 {
+                endDay = cal.date(byAdding: .day, value: span - 1, to: day)
+                length = .allDay
+            }
+            // `-RelaxDebugAddEventPicker YES`: 날짜 팝업을 연 채로
+            if UserDefaults.standard.bool(forKey: "RelaxDebugAddEventPicker") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { withAnimation(popupMotion) { picking = true } }
             }
             // 화면이 여러 개면 폼도 여러 개라 한 번만 저장한다.
             if UserDefaults.standard.bool(forKey: "RelaxDebugAddEventSave"), !Self.debugSaved {
@@ -369,7 +447,7 @@ struct AddEventForm: View {
         saving = true
         do {
             let identifier = try calendar.addEvent(
-                title: title, day: day, startMinutes: start, length: length, calendarID: chosen?.id, notes: notes
+                title: title, day: day, endDay: endDay, startMinutes: start, length: length, calendarID: chosen?.id, notes: notes
             )
             NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
             #if DEBUG
@@ -395,7 +473,10 @@ struct AddEventForm: View {
         let file = folder.appendingPathComponent("add-event-status.txt")
         let startText = EventDraft.timeText(start)
         let saved = store.eventStore.event(withIdentifier: identifier)
-        let detail = "startDate=\(saved?.startDate.description(with: Locale(identifier: "ko_KR")) ?? "-") notes=\(saved?.notes?.replacingOccurrences(of: "\n", with: "⏎") ?? "-") location=\(saved?.location ?? "-")"
+        let shownDays = (0..<10).compactMap { cal.date(byAdding: .day, value: $0 - 1, to: day) }
+            .filter { date in store.events(on: date).contains { $0.title == title.trimmingCharacters(in: .whitespaces) } }
+            .map { cal.component(.day, from: $0) }
+        let detail = "startDate=\(saved?.startDate.description(with: Locale(identifier: "ko_KR")) ?? "-") endDate=\(saved?.endDate.description(with: Locale(identifier: "ko_KR")) ?? "-") allDay=\(saved?.isAllDay ?? false) shownDays=\(shownDays) notes=\(saved?.notes?.replacingOccurrences(of: "\n", with: "⏎") ?? "-") location=\(saved?.location ?? "-")"
         try? "saved id=\(identifier) start=\(startText) inList=\(found) \(detail)\n".write(to: file, atomically: true, encoding: .utf8)
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
             let removed = store.debugRemoveEvent(identifier: identifier)

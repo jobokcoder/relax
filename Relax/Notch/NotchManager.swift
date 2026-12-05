@@ -196,7 +196,9 @@ final class NotchManager {
         if UserDefaults.standard.bool(forKey: "RelaxDebugCalendar") {
             controllers.forEach { $0.model.expand(); $0.model.openCalendar() }
             // `-RelaxDebugAddEvent "<제목>"`: 일정 추가 폼까지 연다(`-RelaxDebugAddEventSave YES` 면 저장 후 4초 뒤 지움)
-            if UserDefaults.standard.string(forKey: "RelaxDebugAddEvent") != nil {
+            // `-RelaxDebugDragRange 4` 이면 폼은 달력 드래그 흉내가 연다(CalendarPanelView).
+            if UserDefaults.standard.string(forKey: "RelaxDebugAddEvent") != nil,
+               UserDefaults.standard.integer(forKey: "RelaxDebugDragRange") < 2 {
                 let models = controllers.map(\.model)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { models.forEach { $0.isAddingEvent = true } }
             }

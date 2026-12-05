@@ -30,4 +30,62 @@ final class EventDraftTests: XCTestCase {
         XCTAssertEqual(EventDraft.timeText(0), "오전 12:00")
         XCTAssertEqual(EventDraft.timeText(9 * 60 + 45), "오전 9:45")
     }
+
+    private func day(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 0, _ min: Int = 0) -> Date {
+        CalendarStore.koreanCalendar.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min))!
+    }
+
+    func testRangeNormalizesReversedDrag() {
+        // 11일에서 8일로 거꾸로 끌어도 시작 ≤ 종료, 둘 다 0시
+        let range = EventDraft.normalizedRange(day(2026, 12, 11, 15, 30), day(2026, 12, 8, 9))
+        XCTAssertEqual(range.start, day(2026, 12, 8))
+        XCTAssertEqual(range.end, day(2026, 12, 11))
+        XCTAssertEqual(EventDraft.dayCount(from: day(2026, 12, 11), to: day(2026, 12, 8)), 4)
+        XCTAssertEqual(EventDraft.dayCount(from: day(2026, 12, 8), to: day(2026, 12, 8)), 1)
+    }
+
+    func testRangeAcrossMonthAndYear() {
+        XCTAssertEqual(EventDraft.dayCount(from: day(2026, 12, 30), to: day(2027, 1, 2)), 4)
+        XCTAssertEqual(EventDraft.rangeText(day(2027, 1, 2), day(2026, 12, 30)), "12월 30일 – 1월 2일 · 4일")
+        XCTAssertEqual(EventDraft.rangeText(day(2026, 12, 8), day(2026, 12, 11)), "12월 8일 – 11일 · 4일")
+        XCTAssertNil(EventDraft.rangeText(day(2026, 12, 8), day(2026, 12, 8, 10)))
+        // 2월 말 → 3월 초(윤년 아님)
+        XCTAssertEqual(EventDraft.dayCount(from: day(2027, 2, 27), to: day(2027, 3, 2)), 4)
+    }
+
+    func testAllDayRangeDates() {
+        // 종일 4일: 시작일 0시 ~ 종료일 0시
+        let dates = EventDraft.eventDates(start: day(2026, 12, 11), end: day(2026, 12, 8), startMinutes: 600, length: .allDay)
+        XCTAssertTrue(dates.allDay)
+        XCTAssertEqual(dates.start, day(2026, 12, 8))
+        XCTAssertEqual(dates.end, day(2026, 12, 11))
+        // 하루 종일(기간 없음): 시작 = 종료 = 그날 0시
+        let single = EventDraft.eventDates(start: day(2026, 12, 8, 13), end: nil, startMinutes: 600, length: .allDay)
+        XCTAssertEqual(single.start, day(2026, 12, 8))
+        XCTAssertEqual(single.end, day(2026, 12, 8))
+    }
+
+    func testTimedRangeDates() {
+        // 시간 있는 기간: 시작일 10:00 ~ 종료일 11:00(1시간)
+        let dates = EventDraft.eventDates(start: day(2026, 12, 30), end: day(2027, 1, 2), startMinutes: 600, length: .hour)
+        XCTAssertFalse(dates.allDay)
+        XCTAssertEqual(dates.start, day(2026, 12, 30, 10))
+        XCTAssertEqual(dates.end, day(2027, 1, 2, 11))
+        // 하루: 23:45 + 30분은 다음 날 0:15
+        let late = EventDraft.eventDates(start: day(2026, 12, 8), end: nil, startMinutes: 23 * 60 + 45, length: .half)
+        XCTAssertEqual(late.end, day(2026, 12, 9, 0, 15))
+    }
+}
+
+final class RangeRoleTests: XCTestCase {
+    func testReversedRangePaintsInside() {
+        let cal = CalendarStore.koreanCalendar
+        func d(_ day: Int) -> Date { cal.date(from: DateComponents(year: 2026, month: 12, day: day))! }
+        let reversed = (start: d(8), end: d(5))
+        XCTAssertEqual(RangeRole.of(d(5), in: reversed, calendar: cal), .edge)
+        XCTAssertEqual(RangeRole.of(d(8), in: reversed, calendar: cal), .edge)
+        XCTAssertEqual(RangeRole.of(d(6), in: reversed, calendar: cal), .inside)
+        XCTAssertEqual(RangeRole.of(d(9), in: reversed, calendar: cal), .none)
+        XCTAssertEqual(RangeRole.of(d(6), in: nil, calendar: cal), .none)
+    }
 }

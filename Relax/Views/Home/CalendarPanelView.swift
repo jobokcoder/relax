@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// 달력 (개발 지시문 3-4). 홈의 날짜 카드를 누르면 패널 전체가 이 화면으로 바뀐다(높이 342).
@@ -9,6 +10,10 @@ struct CalendarPanelView: View {
 
     @State private var month = Date()
     @State private var selected = Date()
+    /// 기간의 끝 날(폼이 열린 동안만, 하루면 nil)
+    @State private var rangeEnd: Date?
+    /// 큰 달력에서 끄는 중인 기간(누른 날 · 지금 날)
+    @State private var drag: DayDrag?
 
     private let cal = CalendarStore.koreanCalendar
 
@@ -26,7 +31,7 @@ struct CalendarPanelView: View {
                 .frame(height: Metrics.topRowHeight)
             ZStack(alignment: .topLeading) {
                 HStack(alignment: .top, spacing: Metrics.cardGap) {
-                    MonthCard(calendar: calendar, month: month, selected: $selected)
+                    MonthCard(calendar: calendar, month: month, selected: $selected, drag: $drag, onDrop: openRange)
                         .frame(width: 380)
                         .modifier(RiseIn(index: 0))
                         .modifier(CoveredByCard(covered: adding))
@@ -46,8 +51,9 @@ struct CalendarPanelView: View {
                     .allowsHitTesting(false)
                 // 일정 카드 하나가 두 자리 사이를 오간다(shared element).
                 DayEventsCard(
-                    calendar: calendar, day: $selected,
-                    events: calendar.events(on: selected), adding: $adding
+                    calendar: calendar, day: $selected, endDay: $rangeEnd,
+                    events: calendar.events(on: selected), adding: $adding,
+                    dragText: drag.flatMap { EventDraft.rangeText($0.from, $0.to, calendar: cal) }
                 )
                 .matchedGeometryEffect(id: adding ? "eventCard.large" : "eventCard.small", in: cardSpace, isSource: false)
                 .modifier(RiseIn(index: 2))
@@ -57,13 +63,50 @@ struct CalendarPanelView: View {
         .padding(.horizontal, Metrics.inset)
         .padding(.bottom, Metrics.inset)
         .foregroundStyle(Theme.textWhite)
-        .onAppear { calendar.ensureLoaded(month: month) }
+        .onAppear {
+            calendar.ensureLoaded(month: month)
+            #if DEBUG
+            debugDrag()
+            #endif
+        }
         // 폼에서 날짜를 다른 달로 옮기면(내일 칩 · 날짜 스테퍼) 달도 따라간다.
         .onChange(of: selected) { _, day in
             guard !cal.isDate(day, equalTo: month, toGranularity: .month) else { return }
             calendar.ensureLoaded(month: day)
             month = day
         }
+        // 폼이 닫히면 기간도 지운다.
+        .onChange(of: adding) { _, open in
+            if !open { rangeEnd = nil }
+        }
+    }
+
+    #if DEBUG
+    /// `-RelaxDebugDragRange 4`: 오늘+3일에서 오늘로 거꾸로 끈 것처럼 칠하고(1.6초), 놓으면 폼을 연다.
+    private func debugDrag() {
+        let span = UserDefaults.standard.integer(forKey: "RelaxDebugDragRange")
+        guard span > 1, !Self.debugDragged else { return }
+        Self.debugDragged = true
+        let today = cal.startOfDay(for: Date())
+        guard let far = cal.date(byAdding: .day, value: span - 1, to: today) else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { drag = DayDrag(from: far, to: far) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { drag = DayDrag(from: far, to: today) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
+            drag = nil
+            let range = EventDraft.normalizedRange(far, today, calendar: cal)
+            openRange(range.start, range.end)
+        }
+    }
+
+    private static var debugDragged = false
+    #endif
+
+    /// 큰 달력에서 끌어 놓은 기간으로 폼을 연다(길이 종일, 제목에 포커스).
+    private func openRange(_ start: Date, _ end: Date) {
+        if calendar.access == .notDetermined { calendar.requestAccess() }
+        selected = start
+        rangeEnd = end
+        adding = true
     }
 
     /// 윗줄: 뒤로 · "12월 2026" · 이전/다음 묶음 알약 · 캘린더에서 열기
@@ -196,9 +239,15 @@ private struct MonthCard: View {
     @ObservedObject var calendar: CalendarStore
     let month: Date
     @Binding var selected: Date
+    @Binding var drag: DayDrag?
+    /// 끌어서 기간을 잡고 놓았을 때(시작 ≤ 끝)
+    let onDrop: (Date, Date) -> Void
+
+    @State private var frames: [Date: CGRect] = [:]
 
     private let cal = CalendarStore.koreanCalendar
     private let gap: CGFloat = 4
+    private static let space = "grid"
 
     var body: some View {
         let cells = CalendarStore.monthCells(for: month, calendar: cal)
@@ -227,10 +276,12 @@ private struct MonthCard: View {
                                     isToday: cal.isDateInToday(day),
                                     isSelected: cal.isDate(day, inSameDayAs: selected),
                                     isPast: day < todayStart,
-                                    isWeekend: column >= 5
+                                    isWeekend: column >= 5,
+                                    range: RangeRole.of(day, in: drag.map { ($0.from, $0.to) }, calendar: cal)
                                 ) {
                                     withAnimation(Motion.ease) { selected = day }
                                 }
+                                .reportDayFrame(day, in: Self.space)
                             } else {
                                 Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
                             }
@@ -240,6 +291,10 @@ private struct MonthCard: View {
                 }
             }
             .frame(maxHeight: .infinity)
+            .coordinateSpace(name: Self.space)
+            .onPreferenceChange(DayFramesKey.self) { frames = $0 }
+            // 끌어서 기간 잡기(구글 캘린더처럼). 4pt 이상 움직여야 시작이라 칸 누르기는 그대로 된다.
+            .highPriorityGesture(rangeDrag)
         }
         .padding(.top, 14)
         .padding(.horizontal, 16)
@@ -249,6 +304,35 @@ private struct MonthCard: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("한 달 달력")
     }
+
+    private var rangeDrag: some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .named(Self.space))
+            .onChanged { value in
+                guard let from = drag?.from ?? DayHit.day(at: value.startLocation, in: frames) else { return }
+                let to = DayHit.day(at: value.location, in: frames) ?? drag?.to ?? from
+                guard drag?.from != from || drag?.to != to else { return }
+                // 기간이 바뀔 때마다 톡
+                if drag != nil { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
+                withAnimation(.easeOut(duration: 0.12)) { drag = DayDrag(from: from, to: to) }
+            }
+            .onEnded { _ in
+                guard let current = drag else { return }
+                withAnimation(.easeOut(duration: 0.12)) { drag = nil }
+                if cal.isDate(current.from, inSameDayAs: current.to) {
+                    // 같은 칸에서 놓으면 누른 것과 같다.
+                    withAnimation(Motion.ease) { selected = current.from }
+                } else {
+                    let range = EventDraft.normalizedRange(current.from, current.to, calendar: cal)
+                    onDrop(range.start, range.end)
+                }
+            }
+    }
+}
+
+/// 큰 달력에서 끄는 중인 기간(순서는 끄는 방향 그대로)
+struct DayDrag: Equatable {
+    let from: Date
+    let to: Date
 }
 
 /// 날짜 칸. 남은 날은 살짝 솟은 판(#1E1E21), 지난 날은 판 없이 꺼진 글자,
@@ -261,12 +345,19 @@ private struct DayCell: View {
     let isSelected: Bool
     let isPast: Bool
     let isWeekend: Bool
+    /// 끄는 중인 기간 안 자리(시작 · 끝은 진한 파랑, 사이는 옅은 파랑)
+    var range: RangeRole = .none
     let action: () -> Void
     @State private var hovering = false
 
-    private var filled: Bool { isToday || isSelected }
+    private var filled: Bool { range == .none && (isToday || isSelected) }
 
     private var plate: Color {
+        switch range {
+        case .edge: return RangeRole.edgeColor
+        case .inside: return RangeRole.insideColor
+        case .none: break
+        }
         if isToday { return Theme.accent }
         if isSelected { return .white }
         if hovering { return Theme.subCircle }
@@ -274,6 +365,8 @@ private struct DayCell: View {
     }
 
     private var textColor: Color {
+        if range == .edge { return .black }
+        if range == .inside { return .white }
         if filled { return .black }
         if isPast { return Color(hex: 0x5C5C62) }
         return isWeekend ? Theme.textGray : Color(hex: 0xF0F0F0)
@@ -290,7 +383,7 @@ private struct DayCell: View {
                 HStack(spacing: 2) {
                     ForEach(Array(colors.enumerated()), id: \.offset) { _, color in
                         Circle()
-                            .fill(filled ? Color.black : (isPast ? color.opacity(0.42) : color))
+                            .fill(filled || range == .edge ? Color.black : (isPast ? color.opacity(0.42) : color))
                             .frame(width: 5, height: 5)
                     }
                 }
@@ -315,6 +408,7 @@ private struct DayCell: View {
     }
 
     private var shadowColor: Color {
+        if range != .none { return .clear }
         if isToday { return Theme.accent.opacity(0.7) }
         if isSelected { return .white.opacity(0.4) }
         return isPast || hovering ? .clear : .black.opacity(0.55)
@@ -388,8 +482,11 @@ private struct CoveredByCard: ViewModifier {
 private struct DayEventsCard: View {
     @ObservedObject var calendar: CalendarStore
     @Binding var day: Date
+    @Binding var endDay: Date?
     let events: [CalEvent]
     @Binding var adding: Bool
+    /// 큰 달력에서 끄는 중이면 "12월 8일 – 11일" (머리에 안내로 보인다)
+    let dragText: String?
 
     /// 커질 때: 목록은 바로 사라지고, 새 내용은 0.18초 뒤 아래에서 떠오른다.
     private var swap: AnyTransition {
@@ -407,7 +504,7 @@ private struct DayEventsCard: View {
                     if calendar.access == .denied {
                         AddEventLocked(calendar: calendar) { close() }
                     } else {
-                        AddEventForm(calendar: calendar, day: $day) { close() }
+                        AddEventForm(calendar: calendar, day: $day, endDay: $endDay) { close() }
                     }
                 }
                 .padding(18)
@@ -433,11 +530,23 @@ private struct DayEventsCard: View {
     private var list: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Text(Self.title.string(from: day))
-                    .font(.suit(14, .bold))
-                    .foregroundStyle(Color(hex: 0xE6E6EA))
+                if let dragText {
+                    // 끄는 중: 기간과 "놓으면 일정 추가" (일 수 대신)
+                    Text(dragText.components(separatedBy: " · ").first ?? dragText)
+                        .font(.suit(14, .bold))
+                        .foregroundStyle(RangeRole.edgeColor)
+                        .lineLimit(1)
+                    Text("· 놓으면 일정 추가")
+                        .font(.suit(13, .semibold))
+                        .foregroundStyle(Theme.textGray)
+                        .lineLimit(1)
+                } else {
+                    Text(Self.title.string(from: day))
+                        .font(.suit(14, .bold))
+                        .foregroundStyle(Color(hex: 0xE6E6EA))
+                }
                 Spacer(minLength: 0)
-                if !events.isEmpty {
+                if !events.isEmpty && dragText == nil {
                     Text("\(events.count)개")
                         .font(.suit(12, .extrabold))
                         .foregroundStyle(Theme.clipboard)
