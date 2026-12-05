@@ -22,11 +22,14 @@ struct ClipItem: Identifiable, Equatable {
 
     let id = UUID()
     let content: Content
+    /// 복사할 때 클립보드에 있던 그대로(항목마다 종류별 데이터). 다시 복사할 때 이걸 되돌려 놓는다.
+    let snapshot: [[NSPasteboard.PasteboardType: Data]]
     /// 이미지 미리보기(한 번만 만든다)
     let thumbnail: NSImage?
 
-    init(_ content: Content) {
+    init(_ content: Content, snapshot: [[NSPasteboard.PasteboardType: Data]] = []) {
         self.content = content
+        self.snapshot = snapshot
         if case let .image(data, _, _) = content {
             thumbnail = NSImage(data: data)
         } else {
@@ -165,11 +168,28 @@ final class ShelfStore: ObservableObject {
     }
 
     /// 같은 내용이 이미 있으면 맨 위로 올린다.
-    func addClip(_ content: ClipItem.Content) {
+    func addClip(_ content: ClipItem.Content, snapshot: [[NSPasteboard.PasteboardType: Data]] = []) {
         guard clips.first?.content != content else { return }
         clips.removeAll { $0.content == content }
-        clips.insert(ClipItem(content), at: 0)
+        clips.insert(ClipItem(content, snapshot: snapshot), at: 0)
         if clips.count > Self.clipLimit { clips.removeLast(clips.count - Self.clipLimit) }
+    }
+
+    /// 클립보드 항목을 종류별 데이터 그대로 떠 둔다. 너무 크면 nil.
+    static func snapshot(of pasteboard: NSPasteboard) -> [[NSPasteboard.PasteboardType: Data]]? {
+        var total = 0
+        var result: [[NSPasteboard.PasteboardType: Data]] = []
+        for item in pasteboard.pasteboardItems ?? [] {
+            var copy: [NSPasteboard.PasteboardType: Data] = [:]
+            for type in item.types {
+                guard let data = item.data(forType: type) else { continue }
+                total += data.count
+                if total > imageByteLimit * 2 { return nil }
+                copy[type] = data
+            }
+            if !copy.isEmpty { result.append(copy) }
+        }
+        return result
     }
 
     /// 이미지는 이보다 크면 모으지 않는다(메모리 보호).
@@ -199,13 +219,23 @@ final class ShelfStore: ObservableObject {
     func recopy(_ clip: ClipItem) {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
-        switch clip.content {
-        case let .text(text):
-            pasteboard.setString(text, forType: .string)
-        case let .image(data, type, _):
-            pasteboard.setData(data, forType: type)
-        case let .files(urls):
-            pasteboard.writeObjects(urls as [NSURL])
+        if !clip.snapshot.isEmpty {
+            // 복사할 때와 똑같이 되돌려 놓는다(원래 앱이 올린 모든 종류).
+            let items = clip.snapshot.map { entry -> NSPasteboardItem in
+                let item = NSPasteboardItem()
+                for (type, data) in entry { item.setData(data, forType: type) }
+                return item
+            }
+            pasteboard.writeObjects(items)
+        } else {
+            switch clip.content {
+            case let .text(text):
+                pasteboard.setString(text, forType: .string)
+            case let .image(data, type, _):
+                pasteboard.setData(data, forType: type)
+            case let .files(urls):
+                pasteboard.writeObjects(urls as [NSURL])
+            }
         }
         // 우리가 쓴 것은 새 기록으로 치지 않는다.
         lastChangeCount = pasteboard.changeCount
@@ -235,7 +265,7 @@ final class ShelfStore: ObservableObject {
         lastChangeCount = pasteboard.changeCount
         guard Self.shouldRecord(types: pasteboard.types ?? []),
               let content = Self.content(of: pasteboard) else { return }
-        addClip(content)
+        addClip(content, snapshot: Self.snapshot(of: pasteboard) ?? [])
     }
 
     // MARK: 빠른 메모
