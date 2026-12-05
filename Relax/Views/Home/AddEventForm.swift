@@ -1,9 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// 달력 › 일정 카드가 커진 큰 폼(달력 · 요약 칸을 덮음, 패딩 18, 전체 폭 한 칸).
-/// 윗줄: 닫기 · "새 일정" · 안내 · 캘린더 칩. 본문: 제목 · 장소나 메모 · 날짜/시간/길이 · 빠른 선택 칩과 저장.
-/// Return 저장, Esc 닫기, Tab 으로 제목 ↔ 장소.
+/// 달력 › 일정 카드가 커진 큰 폼(달력 · 요약 칸을 덮음, 패딩 18).
+/// 윗줄: 닫기 · "새 일정" · 안내 · 캘린더 칩 · 저장. 본문 왼쪽: 제목 · 설명(여러 줄), 오른쪽(360): 날짜 · 시간 · 빠른 시간 · 길이.
+/// 제목에서 Return 저장, 설명에서 Return 줄바꿈 · ⌘Return 저장, Esc 닫기.
 struct AddEventForm: View {
     @ObservedObject var calendar: CalendarStore
     /// 고른 날(날짜 스테퍼 · 칩으로 바꾸면 달력의 고른 날도 같이 바뀌고, 달이 넘어가면 달도 따라감)
@@ -11,7 +11,7 @@ struct AddEventForm: View {
     let onClose: () -> Void
 
     @State private var title = ""
-    @State private var place = ""
+    @State private var notes = ""
     @State private var hintShown = false
     @State private var start = 0
     @State private var length = EventDraft.Length.hour
@@ -20,7 +20,7 @@ struct AddEventForm: View {
     @State private var saving = false
     @AppStorage(CalendarStore.lastCalendarKey) private var calendarID = ""
     @FocusState private var titleFocused: Bool
-    @FocusState private var placeFocused: Bool
+    @FocusState private var notesFocused: Bool
 
     private let cal = CalendarStore.koreanCalendar
     private var canSave: Bool { !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !saving }
@@ -31,16 +31,18 @@ struct AddEventForm: View {
     }
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 12) {
             header
-            titleField
-            placeField
-            HStack(spacing: 8) {
-                dateStepper
-                timeStepper
-                lengthPicker
+            HStack(alignment: .top, spacing: 14) {
+                VStack(spacing: 8) {
+                    titleField
+                    notesField
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                settingsColumn
+                    .frame(width: 360)
             }
-            bottomRow
+            .frame(maxHeight: .infinity)
         }
         .onAppear(perform: prepare)
         .onExitCommand(perform: onClose)
@@ -48,7 +50,7 @@ struct AddEventForm: View {
 
     // MARK: 줄
 
-    /// 윗줄(34): 닫기 X · "새 일정" · 안내 · 캘린더 칩
+    /// 윗줄(34): 닫기 X · "새 일정" · 안내 · 캘린더 칩 · 저장
     private var header: some View {
         HStack(spacing: 10) {
             Button(action: onClose) {
@@ -72,6 +74,7 @@ struct AddEventForm: View {
                 .opacity(hintShown ? 1 : 0)
                 .offset(y: hintShown ? 0 : 8)
             calendarMenu
+            saveButton
         }
         .frame(height: 34)
     }
@@ -92,20 +95,59 @@ struct AddEventForm: View {
             .accessibilityLabel("일정 제목")
     }
 
-    /// 장소나 메모(선택): 저장할 때 일정의 위치(location)에 넣는다.
-    private var placeField: some View {
-        TextField("", text: $place, prompt: Text("장소나 메모 (선택)").foregroundColor(Color(hex: 0x5C5C62)))
-            .textFieldStyle(.plain)
+    /// 설명(선택, 여러 줄): 남은 높이를 채운다. 저장할 때 일정의 메모(notes)에 넣는다.
+    private var notesField: some View {
+        TextEditor(text: $notes)
             .font(.suit(14, .semibold))
-            .focused($placeFocused)
-            .onSubmit(save)
-            .padding(.horizontal, 20)
-            .frame(height: 40)
+            .lineSpacing(4)
+            .scrollContentBackground(.hidden)
+            .scrollIndicators(.never)
+            .focused($notesFocused)
+            .padding(.horizontal, 17)
+            .padding(.vertical, 10)
+            .overlay(alignment: .topLeading) {
+                if notes.isEmpty {
+                    Text("설명 · 장소나 메모 (선택)")
+                        .font(.suit(14, .semibold))
+                        .foregroundStyle(Color(hex: 0x5C5C62))
+                        .padding(.horizontal, 22)
+                        .padding(.vertical, 14)
+                        .allowsHitTesting(false)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(
-                Capsule().fill(Color(hex: 0x0C0C0D))
-                    .overlay(Capsule().strokeBorder(Theme.pill, lineWidth: 1.5))
+                RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color(hex: 0x0C0C0D))
+                    .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Theme.pill, lineWidth: 1.5))
             )
-            .accessibilityLabel("장소나 메모")
+            .accessibilityLabel("설명")
+    }
+
+    /// 오른쪽 설정(360): 날짜 줄 · 시간 · 빠른 시간 · 길이, 위아래로 고르게
+    private var settingsColumn: some View {
+        let today = Date()
+        let tomorrow = cal.date(byAdding: .day, value: 1, to: today) ?? today
+        let timeOn = length != .allDay
+        return VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                dateStepper
+                QuickChip(title: "오늘", selected: cal.isDate(day, inSameDayAs: today), height: 40) { setDay(today) }
+                QuickChip(title: "내일", selected: cal.isDate(day, inSameDayAs: tomorrow), height: 40) { setDay(tomorrow) }
+            }
+            Spacer(minLength: 6)
+            timeStepper
+            Spacer(minLength: 6)
+            HStack(spacing: 6) {
+                ForEach(Self.quickTimes, id: \.minutes) { item in
+                    QuickChip(title: item.title, selected: timeOn && start == item.minutes, height: 32, fill: true) {
+                        setTime(item.minutes)
+                    }
+                }
+            }
+            Spacer(minLength: 6)
+            lengthPicker
+        }
+        .frame(maxHeight: .infinity)
     }
 
     /// ‹ 12월 5일 금요일 › (하루씩)
@@ -181,43 +223,36 @@ struct AddEventForm: View {
         .background(Capsule().fill(Color(hex: 0x0C0C0D)))
     }
 
-    /// 맨 아래 줄: 빠른 선택 칩(오늘 · 내일 | 오전 9시 · 정오 · 오후 3시 · 저녁 7시) · 저장 오류 · 캘린더에 저장
-    private var bottomRow: some View {
-        let today = Date()
-        let tomorrow = cal.date(byAdding: .day, value: 1, to: today) ?? today
-        let timeOn = length != .allDay
-        return HStack(spacing: 6) {
-            QuickChip(title: "오늘", selected: cal.isDate(day, inSameDayAs: today)) { setDay(today) }
-            QuickChip(title: "내일", selected: cal.isDate(day, inSameDayAs: tomorrow)) { setDay(tomorrow) }
-            Rectangle().fill(Theme.subCircle).frame(width: 1, height: 18).padding(.horizontal, 2)
-            ForEach(Self.quickTimes, id: \.minutes) { item in
-                QuickChip(title: item.title, selected: timeOn && start == item.minutes) { setTime(item.minutes) }
-            }
-            Spacer(minLength: 8)
+    /// 저장 버튼(윗줄, 높이 34). 제목이 비면 꺼진다. ⌘Return 으로도 저장.
+    private var saveButton: some View {
+        Button(action: save) {
+            Text("캘린더에 저장")
+                .font(.suit(13, .extrabold))
+                .foregroundStyle(canSave ? Color.black : Theme.textGray)
+                .padding(.horizontal, 18)
+                .frame(height: 34)
+                .background(
+                    Capsule().fill(canSave ? Theme.accent : Theme.subCircle)
+                        .shadow(color: Theme.accent.opacity(canSave ? 0.45 : 0), radius: 10, y: 6)
+                )
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PressableStyle())
+        .keyboardShortcut(.return, modifiers: .command)
+        .disabled(!canSave)
+        .animation(Motion.ease, value: canSave)
+        .overlay(alignment: .bottomTrailing) {
+            // 저장 오류: 버튼 아래 한 줄
             if let error {
                 Text(error)
-                    .font(.suit(12, .semibold))
+                    .font(.suit(11, .semibold))
                     .foregroundStyle(Color(hex: 0xFF6B6B))
                     .lineLimit(1)
+                    .fixedSize()
+                    .offset(y: 16)
                     .transition(.opacity)
             }
-            Button(action: save) {
-                Text("캘린더에 저장")
-                    .font(.suit(14, .extrabold))
-                    .foregroundStyle(canSave ? Color.black : Theme.textGray)
-                    .padding(.horizontal, 18)
-                    .frame(height: 40)
-                    .background(
-                        Capsule().fill(canSave ? Theme.accent : Theme.subCircle)
-                            .shadow(color: Theme.accent.opacity(canSave ? 0.45 : 0), radius: 10, y: 6)
-                    )
-                    .contentShape(Capsule())
-            }
-            .buttonStyle(PressableStyle())
-            .disabled(!canSave)
-            .animation(Motion.ease, value: canSave)
         }
-        .frame(height: 40)
     }
 
     static let quickTimes: [(title: String, minutes: Int)] = [
@@ -296,7 +331,7 @@ struct AddEventForm: View {
         if let text = UserDefaults.standard.string(forKey: "RelaxDebugAddEvent") {
             title = text
             readTime(from: text)
-            place = UserDefaults.standard.string(forKey: "RelaxDebugAddEventPlace") ?? ""
+            notes = UserDefaults.standard.string(forKey: "RelaxDebugAddEventNotes")?.replacingOccurrences(of: "\\n", with: "\n") ?? ""
             // `-RelaxDebugAddEventQuick YES`: 칩으로 내일 · 저녁 7시를 고른 것처럼
             if UserDefaults.standard.bool(forKey: "RelaxDebugAddEventQuick") {
                 setDay(cal.date(byAdding: .day, value: 1, to: Date()) ?? Date())
@@ -334,7 +369,7 @@ struct AddEventForm: View {
         saving = true
         do {
             let identifier = try calendar.addEvent(
-                title: title, day: day, startMinutes: start, length: length, calendarID: chosen?.id, location: place
+                title: title, day: day, startMinutes: start, length: length, calendarID: chosen?.id, notes: notes
             )
             NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
             #if DEBUG
@@ -360,7 +395,7 @@ struct AddEventForm: View {
         let file = folder.appendingPathComponent("add-event-status.txt")
         let startText = EventDraft.timeText(start)
         let saved = store.eventStore.event(withIdentifier: identifier)
-        let detail = "startDate=\(saved?.startDate.description(with: Locale(identifier: "ko_KR")) ?? "-") location=\(saved?.location ?? "-")"
+        let detail = "startDate=\(saved?.startDate.description(with: Locale(identifier: "ko_KR")) ?? "-") notes=\(saved?.notes?.replacingOccurrences(of: "\n", with: "⏎") ?? "-") location=\(saved?.location ?? "-")"
         try? "saved id=\(identifier) start=\(startText) inList=\(found) \(detail)\n".write(to: file, atomically: true, encoding: .utf8)
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
             let removed = store.debugRemoveEvent(identifier: identifier)
@@ -411,6 +446,9 @@ struct AddEventLocked: View {
 private struct QuickChip: View {
     let title: String
     let selected: Bool
+    var height: CGFloat = 32
+    /// 줄 안에서 같은 폭으로 나눠 가질지
+    var fill = false
     let action: () -> Void
 
     var body: some View {
@@ -418,8 +456,10 @@ private struct QuickChip: View {
             Text(title)
                 .font(.suit(13, .bold))
                 .foregroundStyle(selected ? Color.black : Theme.textLightGray)
-                .padding(.horizontal, 12)
-                .frame(height: 32)
+                .lineLimit(1)
+                .padding(.horizontal, fill ? 0 : 14)
+                .frame(maxWidth: fill ? .infinity : nil)
+                .frame(height: height)
                 .background(Capsule().fill(selected ? Color.white : Theme.pill))
                 .contentShape(Capsule())
         }
