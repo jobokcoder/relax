@@ -31,8 +31,9 @@ struct NowPlaying: Equatable {
 
 /// 맥 전체 '지금 재생 중' 정보 (개발 지시문 4장 음악, 사용자 선택: A 맥 전체 재생 정보).
 ///
-/// macOS 15.4 부터 일반 앱은 MediaRemote(비공개)를 직접 못 읽는다. 그래서 앱에 넣은
-/// `relax-now-playing.js` 를 애플이 서명한 `osascript` 로 띄워 두고, 한 줄 JSON 을 받는다.
+/// macOS 15.4 부터 일반 앱은 MediaRemote(비공개)를 직접 못 읽고, macOS 27 에서는 osascript 길도 막혔다.
+/// 그래서 앱에 넣은 읽기 모듈(소스: tools/nowplaying, 압축해서 넣고 켤 때 풂)을 애플이 서명한 `/usr/bin/perl` 로
+/// 띄워 두고(`relax-now-playing.pl`), 한 줄 JSON 을 받는다.
 /// 비공개 기능이라 macOS 업데이트로 막힐 수 있다. 막히면 곡이 늘 없음으로 보이고, 앱은 그대로 돈다.
 @MainActor
 final class NowPlayingService: ObservableObject {
@@ -48,15 +49,33 @@ final class NowPlayingService: ObservableObject {
     private var restarts = 0
     private var pauseWork: DispatchWorkItem?
 
-    private static var scriptURL: URL? {
-        Bundle.main.url(forResource: "relax-now-playing", withExtension: "js")
+    /// 읽기 모듈 위치. Xcode 가 실행 파일을 리소스로 두면 앱에 링크해 버려서, 압축해 넣고 여기서 푼다.
+    private static let helper: (script: URL, library: URL)? = {
+        guard let script = Bundle.main.url(forResource: "relax-now-playing", withExtension: "pl"),
+              let packed = Bundle.main.url(forResource: "RelaxNowPlaying", withExtension: "lzfse"),
+              let compressed = try? Data(contentsOf: packed),
+              let library = try? (compressed as NSData).decompressed(using: .lzfse) as Data else { return nil }
+        let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("com.jobokcoder.relax", isDirectory: true)
+        let target = folder.appendingPathComponent("RelaxNowPlaying.dylib")
+        if (try? Data(contentsOf: target)) != library {
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? FileManager.default.removeItem(at: target)
+            guard (try? library.write(to: target)) != nil else { return nil }
+        }
+        return (script, target)
+    }()
+
+    private static func helperProcess(_ function: String) -> Process? {
+        guard let helper else { return nil }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
+        process.arguments = [helper.script.path, helper.library.path, function]
+        return process
     }
 
     func start() {
-        guard process == nil, let script = Self.scriptURL else { return }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        process.arguments = ["-l", "JavaScript", script.path, "stream", String(ProcessInfo.processInfo.processIdentifier)]
+        guard process == nil, let process = Self.helperProcess("relax_stream") else { return }
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
@@ -135,10 +154,11 @@ final class NowPlayingService: ObservableObject {
             elapsed: snapshot.elapsed ?? 0,
             elapsedAt: Date()
         )
-        if snapshot.trackChanged == true {
-            artwork = snapshot.artwork
-                .flatMap { Data(base64Encoded: $0) }
-                .flatMap { NSImage(data: $0) }
+        // 표지는 곡이 바뀐 뒤 조금 늦게 오기도 해서, 올 때마다 바꾸고 곡이 바뀌면 일단 비운다.
+        if let encoded = snapshot.artwork {
+            artwork = Data(base64Encoded: encoded).flatMap { NSImage(data: $0) }
+        } else if snapshot.trackChanged == true {
+            artwork = nil
         }
         if next != current { current = next }
         updateCollapsed()
@@ -178,10 +198,8 @@ final class NowPlayingService: ObservableObject {
             current = playing
             updateCollapsed()
         }
-        guard let script = Self.scriptURL else { return }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        process.arguments = ["-l", "JavaScript", script.path, "command", String(command.rawValue)]
+        guard let process = Self.helperProcess("relax_command") else { return }
+        process.environment = ["RELAX_COMMAND": String(command.rawValue)]
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try? process.run()
