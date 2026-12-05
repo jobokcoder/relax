@@ -343,6 +343,32 @@ private final class FocusTextView: NSTextView {
                 forCharacterRange: link.range
             )
         }
+        refreshLinkToolTips()
+    }
+
+    /// 링크에 마우스를 올리면 작은 안내가 뜬다. 줄이 넘어간 링크는 줄마다 영역을 건다.
+    private static let linkToolTip: NSString = "Ctrl+클릭하면 링크가 열려요"
+
+    private func refreshLinkToolTips() {
+        removeAllToolTips()
+        guard let layout = layoutManager, let container = textContainer else { return }
+        layout.ensureLayout(for: container)
+        let origin = textContainerOrigin
+        for link in links {
+            let glyphs = layout.glyphRange(forCharacterRange: link.range, actualCharacterRange: nil)
+            layout.enumerateEnclosingRects(
+                forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: container
+            ) { rect, _ in
+                self.addToolTip(rect.offsetBy(dx: origin.x, dy: origin.y), owner: Self.linkToolTip, userData: nil)
+            }
+        }
+    }
+
+    /// 폭이 바뀌면 줄바꿈 위치가 달라지므로 안내 영역도 다시 건다.
+    override func setFrameSize(_ newSize: NSSize) {
+        let widthChanged = newSize.width != frame.width
+        super.setFrameSize(newSize)
+        if widthChanged, !links.isEmpty { refreshLinkToolTips() }
     }
 
     private func link(at event: NSEvent) -> URL? {
