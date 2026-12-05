@@ -163,6 +163,8 @@ private struct MemoEditor: View {
     let onTextHeight: (CGFloat) -> Void
 
     private let font = Font.suit(15, .semibold)
+    /// 한글은 조합 중에 글이 아직 비어 있다고 나와서, 안내 문구는 쓰기 영역을 누르면 바로 숨긴다.
+    @FocusState private var focused: Bool
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -183,6 +185,7 @@ private struct MemoEditor: View {
                 )
 
             TextEditor(text: $text)
+                .focused($focused)
                 .font(font)
                 .lineSpacing(4)
                 .scrollContentBackground(.hidden)
@@ -192,7 +195,7 @@ private struct MemoEditor: View {
                 .tint(Theme.accent)
                 .accessibilityLabel("메모 내용")
 
-            if text.isEmpty {
+            if text.isEmpty && !focused {
                 Text("여기에 적어 보세요")
                     .font(font)
                     .foregroundStyle(Color(hex: 0x8E8E95))
