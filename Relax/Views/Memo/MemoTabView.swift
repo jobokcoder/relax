@@ -346,29 +346,92 @@ private final class FocusTextView: NSTextView {
         refreshLinkToolTips()
     }
 
-    /// 링크에 마우스를 올리면 작은 안내가 뜬다. 줄이 넘어간 링크는 줄마다 영역을 건다.
-    private static let linkToolTip: NSString = "Ctrl+클릭하면 링크가 열려요"
+    /// 링크에 마우스를 올리면 바로(0.15초) 뜨는 작은 안내. 맥 기본 툴팁은 1초 넘게 걸려서 직접 그린다.
+    private lazy var hint: NSView = {
+        let label = NSTextField(labelWithString: "Ctrl+클릭하면 링크가 열려요")
+        label.font = NSFont(name: SUITWeight.semibold.postScriptName, size: 11) ?? .systemFont(ofSize: 11, weight: .semibold)
+        label.textColor = NSColor(white: 1, alpha: 0.9)
+        label.sizeToFit()
+        let box = NSView(frame: NSRect(x: 0, y: 0, width: label.frame.width + 16, height: label.frame.height + 8))
+        box.wantsLayer = true
+        box.layer?.backgroundColor = NSColor(Color(hex: 0x2C2C30)).cgColor
+        box.layer?.cornerRadius = box.frame.height / 2
+        box.layer?.borderColor = NSColor(white: 1, alpha: 0.08).cgColor
+        box.layer?.borderWidth = 0.5
+        label.frame.origin = NSPoint(x: 8, y: 4)
+        box.addSubview(label)
+        box.alphaValue = 0
+        return box
+    }()
+    private var hintTimer: Timer?
+    private var hoveredLink: NSRange?
 
     private func refreshLinkToolTips() {
-        removeAllToolTips()
-        guard let layout = layoutManager, let container = textContainer else { return }
-        layout.ensureLayout(for: container)
-        let origin = textContainerOrigin
-        for link in links {
-            let glyphs = layout.glyphRange(forCharacterRange: link.range, actualCharacterRange: nil)
-            layout.enumerateEnclosingRects(
-                forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: container
-            ) { rect, _ in
-                self.addToolTip(rect.offsetBy(dx: origin.x, dy: origin.y), owner: Self.linkToolTip, userData: nil)
-            }
+        hideHint()
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.filter { $0.owner === self && $0.userInfo?["hint"] != nil }.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(
+            rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            owner: self, userInfo: ["hint": true]
+        ))
+    }
+
+    private func updateHint(for event: NSEvent) {
+        guard let (range, rect) = linkHit(at: event) else { hideHint(); return }
+        guard hoveredLink != range else { return }
+        hideHint()
+        hoveredLink = range
+        hintTimer = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.showHint(below: rect) }
         }
     }
 
-    /// 폭이 바뀌면 줄바꿈 위치가 달라지므로 안내 영역도 다시 건다.
-    override func setFrameSize(_ newSize: NSSize) {
-        let widthChanged = newSize.width != frame.width
-        super.setFrameSize(newSize)
-        if widthChanged, !links.isEmpty { refreshLinkToolTips() }
+    private func showHint(below rect: NSRect) {
+        if hint.superview !== self { addSubview(hint) }
+        var origin = NSPoint(x: rect.minX, y: rect.maxY + 4)
+        origin.x = min(origin.x, bounds.width - hint.frame.width)
+        // 아래 공간이 모자라면 링크 위에 띄운다(위아래가 뒤집힌 좌표계).
+        if let visible = enclosingScrollView?.contentView.bounds, origin.y + hint.frame.height > visible.maxY {
+            origin.y = rect.minY - 4 - hint.frame.height
+        }
+        hint.setFrameOrigin(origin)
+        NSAnimationContext.runAnimationGroup { $0.duration = 0.12; hint.animator().alphaValue = 1 }
+    }
+
+    private func hideHint() {
+        hintTimer?.invalidate()
+        hintTimer = nil
+        hoveredLink = nil
+        if hint.superview != nil { hint.alphaValue = 0 }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        hideHint()
+    }
+
+    private func linkHit(at event: NSEvent) -> (NSRange, NSRect)? {
+        guard !links.isEmpty, let layout = layoutManager, let container = textContainer else { return nil }
+        var point = convert(event.locationInWindow, from: nil)
+        point.x -= textContainerOrigin.x
+        point.y -= textContainerOrigin.y
+        let glyph = layout.glyphIndex(for: point, in: container)
+        let glyphRect = layout.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container)
+        guard glyphRect.contains(point) else { return nil }
+        let index = layout.characterIndexForGlyph(at: glyph)
+        guard let link = links.first(where: { NSLocationInRange(index, $0.range) }) else { return nil }
+        // 안내는 마우스가 있는 줄의 링크 조각 아래에 붙인다.
+        let lineGlyphs = layout.glyphRange(forCharacterRange: link.range, actualCharacterRange: nil)
+        var lineRect = glyphRect
+        layout.enumerateEnclosingRects(
+            forGlyphRange: lineGlyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: container
+        ) { rect, stop in
+            if rect.minY <= point.y, point.y <= rect.maxY { lineRect = rect; stop.pointee = true }
+        }
+        return (link.range, lineRect.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y))
     }
 
     private func link(at event: NSEvent) -> URL? {
@@ -398,6 +461,7 @@ private final class FocusTextView: NSTextView {
 
     /// 링크 위에서 Ctrl(또는 ⌘)을 누르고 있으면 손가락 모양 커서.
     override func mouseMoved(with event: NSEvent) {
+        updateHint(for: event)
         if !event.modifierFlags.intersection([.control, .command]).isEmpty, link(at: event) != nil {
             NSCursor.pointingHand.set()
         } else {
