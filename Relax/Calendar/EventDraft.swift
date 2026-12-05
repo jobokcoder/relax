@@ -102,7 +102,9 @@ extension CalendarStore {
 
     /// 일정을 macOS 캘린더에 바로 저장하고 목록을 새로 읽는다. 저장한 일정의 식별자를 돌려준다.
     @discardableResult
-    func addEvent(title: String, day: Date, startMinutes: Int, length: EventDraft.Length, calendarID: String?) throws -> String? {
+    func addEvent(
+        title: String, day: Date, startMinutes: Int, length: EventDraft.Length, calendarID: String?, location: String? = nil
+    ) throws -> String? {
         guard access == .granted else { throw AddError.noAccess }
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw AddError.emptyTitle }
@@ -112,6 +114,10 @@ extension CalendarStore {
         let event = EKEvent(eventStore: eventStore)
         event.title = trimmed
         event.calendar = calendar
+        // 장소나 메모(선택)는 일정의 위치에 넣는다.
+        if let place = location?.trimmingCharacters(in: .whitespacesAndNewlines), !place.isEmpty {
+            event.location = place
+        }
         if length == .allDay {
             event.isAllDay = true
             event.startDate = dayStart

@@ -46,7 +46,7 @@ struct CalendarPanelView: View {
                     .allowsHitTesting(false)
                 // 일정 카드 하나가 두 자리 사이를 오간다(shared element).
                 DayEventsCard(
-                    calendar: calendar, day: $selected, month: month,
+                    calendar: calendar, day: $selected,
                     events: calendar.events(on: selected), adding: $adding
                 )
                 .matchedGeometryEffect(id: adding ? "eventCard.large" : "eventCard.small", in: cardSpace, isSource: false)
@@ -58,8 +58,12 @@ struct CalendarPanelView: View {
         .padding(.bottom, Metrics.inset)
         .foregroundStyle(Theme.textWhite)
         .onAppear { calendar.ensureLoaded(month: month) }
-        // 달을 바꾸면 폼은 닫는다(날짜 고르기는 큰 카드에 덮여 있고, 폼 안 날짜 스테퍼는 그 달 안에서만 움직인다).
-        .onChange(of: month) { _, _ in adding = false }
+        // 폼에서 날짜를 다른 달로 옮기면(내일 칩 · 날짜 스테퍼) 달도 따라간다.
+        .onChange(of: selected) { _, day in
+            guard !cal.isDate(day, equalTo: month, toGranularity: .month) else { return }
+            calendar.ensureLoaded(month: day)
+            month = day
+        }
     }
 
     /// 윗줄: 뒤로 · "12월 2026" · 이전/다음 묶음 알약 · 캘린더에서 열기
@@ -117,6 +121,8 @@ struct CalendarPanelView: View {
 
     private func move(by value: Int) {
         guard let next = cal.date(byAdding: .month, value: value, to: month) else { return }
+        // 위 줄로 달을 바꾸면 폼은 닫는다.
+        adding = false
         calendar.ensureLoaded(month: next)
         withAnimation(Motion.ease) {
             month = next
@@ -382,7 +388,6 @@ private struct CoveredByCard: ViewModifier {
 private struct DayEventsCard: View {
     @ObservedObject var calendar: CalendarStore
     @Binding var day: Date
-    let month: Date
     let events: [CalEvent]
     @Binding var adding: Bool
 
@@ -402,7 +407,7 @@ private struct DayEventsCard: View {
                     if calendar.access == .denied {
                         AddEventLocked(calendar: calendar) { close() }
                     } else {
-                        AddEventForm(calendar: calendar, day: $day, month: month) { close() }
+                        AddEventForm(calendar: calendar, day: $day) { close() }
                     }
                 }
                 .padding(18)
