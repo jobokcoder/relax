@@ -160,6 +160,10 @@ final class NotchManager {
         if UserDefaults.standard.bool(forKey: "RelaxDebugDropping") {
             controllers.forEach { $0.model.debugShowDrop() }
         }
+        // `-RelaxDebugCalendar YES`: 달력 화면으로 시작
+        if UserDefaults.standard.bool(forKey: "RelaxDebugCalendar") {
+            controllers.forEach { $0.model.expand(); $0.model.openCalendar() }
+        }
         #endif
         mouseChanged()
     }
