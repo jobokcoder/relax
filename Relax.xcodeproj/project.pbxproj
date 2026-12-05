@@ -269,6 +269,8 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "노치에 오늘 일정과 달력을 보여 주고, 일정 10분 전에 알려 주려고 캘린더를 읽어요.";
+				INFOPLIST_KEY_NSLocationUsageDescription = "노치 홈에 지금 있는 곳의 날씨를 보여 주려고 대략적인 위치(약 1km)를 써요.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "노치 홈에 지금 있는 곳의 날씨를 보여 주려고 대략적인 위치(약 1km)를 써요.";
 				CODE_SIGN_ENTITLEMENTS = Relax.entitlements;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -299,6 +301,8 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "노치에 오늘 일정과 달력을 보여 주고, 일정 10분 전에 알려 주려고 캘린더를 읽어요.";
+				INFOPLIST_KEY_NSLocationUsageDescription = "노치 홈에 지금 있는 곳의 날씨를 보여 주려고 대략적인 위치(약 1km)를 써요.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "노치 홈에 지금 있는 곳의 날씨를 보여 주려고 대략적인 위치(약 1km)를 써요.";
 				CODE_SIGN_ENTITLEMENTS = Relax.entitlements;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (

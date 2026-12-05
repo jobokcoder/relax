@@ -36,6 +36,7 @@ struct HomeTabView: View {
 /// 누르면 달력이 열리는 카드: 요일 · 큰 날짜 · 오늘 다음 일정 알약
 private struct DateCard: View {
     @ObservedObject var calendar: CalendarStore
+    @ObservedObject private var weather = WeatherStore.shared
     let onOpen: () -> Void
     @State private var hovering = false
 
@@ -52,11 +53,15 @@ private struct DateCard: View {
                         .foregroundStyle(Theme.textGray)
                 }
                 Spacer(minLength: 0)
-                Text(Self.date.string(from: calendar.now))
-                    .font(.suit(34, .extrabold))
-                    .tracking(-1)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                HStack(alignment: .center, spacing: 10) {
+                    Text(Self.date.string(from: calendar.now))
+                        .font(.suit(34, .extrabold))
+                        .tracking(-1)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Spacer(minLength: 0)
+                    WeatherBadge(store: weather)
+                }
                 Spacer(minLength: 0)
                 NextEventPill(event: calendar.nextToday)
             }
@@ -74,6 +79,7 @@ private struct DateCard: View {
         .onHover { hovering = $0 }
         .animation(Motion.ease, value: hovering)
         .accessibilityLabel("오늘 날짜와 다음 일정, 누르면 달력")
+        .onAppear { weather.refreshIfNeeded() }
     }
 
     static let weekday: DateFormatter = {
@@ -89,6 +95,51 @@ private struct DateCard: View {
         formatter.dateFormat = "M월 d일"
         return formatter
     }()
+}
+
+/// 날짜 오른쪽 날씨: 아이콘 · 지금 기온 / 아래에 "맑음 · 7° / -2°".
+/// 위치 권한이 없으면 "날씨 보기" 작은 알약(누르면 권한 묻기 · 설정 열기).
+private struct WeatherBadge: View {
+    @ObservedObject var store: WeatherStore
+
+    var body: some View {
+        if let now = store.weather, store.access == .granted {
+            VStack(alignment: .trailing, spacing: 2) {
+                HStack(spacing: 6) {
+                    Image(systemName: now.symbol)
+                        .symbolRenderingMode(.multicolor)
+                        .font(.system(size: 20, weight: .semibold))
+                    Text("\(Int(now.temperature.rounded()))°")
+                        .font(.suit(26, .extrabold))
+                        .tracking(-0.6)
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                }
+                Text("\(now.summary) · \(Int(now.high.rounded()))° / \(Int(now.low.rounded()))°")
+                    .font(.suit(12, .semibold))
+                    .foregroundStyle(Theme.textGray)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("날씨 \(now.summary), \(Int(now.temperature.rounded()))도, 최고 \(Int(now.high.rounded()))도 최저 \(Int(now.low.rounded()))도")
+        } else if store.access == .denied {
+            Button { store.openLocationSettings() } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "location.slash.fill").font(.system(size: 11, weight: .bold))
+                    Text("날씨 보기").font(.suit(12, .bold))
+                }
+                .foregroundStyle(Theme.textLightGray)
+                .padding(.horizontal, 10)
+                .frame(height: 28)
+                .background(Capsule().fill(Theme.pill))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(PressableStyle())
+            .help("위치 권한을 허용하면 날씨를 보여 줘요")
+            .accessibilityHint("시스템 설정의 위치 서비스 화면을 엶")
+        }
+    }
 }
 
 /// 다음 일정 알약(높이 44). 없으면 체크와 "오늘 남은 일정 없음".
