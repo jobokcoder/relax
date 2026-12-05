@@ -36,6 +36,8 @@ final class CalendarStore: ObservableObject {
     @Published private(set) var now = Date()
 
     private let store = EKEventStore()
+    /// 일정 추가(EventDraft.swift)에서 쓴다.
+    var eventStore: EKEventStore { store }
     private var changeObserver: NSObjectProtocol?
     private var clock: Timer?
     private var soonTimer: Timer?
@@ -161,14 +163,14 @@ final class CalendarStore: ObservableObject {
                     start: $0.startDate,
                     end: $0.endDate,
                     isAllDay: $0.isAllDay,
-                    colorHex: $0.calendar.map { Self.hex(of: $0.color) } ?? nil
+                    colorHex: $0.calendar.map { Self.hexColor($0.color) } ?? nil
                 )
             }
             .sorted { $0.start < $1.start }
         updateSoon()
     }
 
-    private static func hex(of color: NSColor?) -> UInt32? {
+    static func hexColor(_ color: NSColor?) -> UInt32? {
         guard let rgb = color?.usingColorSpace(.sRGB) else { return nil }
         let r = UInt32((rgb.redComponent * 255).rounded()), g = UInt32((rgb.greenComponent * 255).rounded()), b = UInt32((rgb.blueComponent * 255).rounded())
         return (r << 16) | (g << 8) | b

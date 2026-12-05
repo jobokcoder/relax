@@ -48,9 +48,23 @@ final class NotchWindowController {
                 self.panel.orderOut(nil)
                 self.panel.orderFrontRegardless()
             }
+        // 일정 추가 폼: 열리면 글을 받도록 key 로, 닫히면 키보드를 원래 앱에 돌려준다.
+        addingObserver = model.$isAddingEvent
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] adding in
+                guard let self else { return }
+                if adding {
+                    self.panel.makeKey()
+                } else if self.panel.isKeyWindow {
+                    self.panel.orderOut(nil)
+                    self.panel.orderFrontRegardless()
+                }
+            }
     }
 
     private var expandObserver: AnyCancellable?
+    private var addingObserver: AnyCancellable?
 
     /// 마우스 위치를 넘겨 받는다. 계속 지켜봐야 하면 true.
     func handleMouse(at point: CGPoint) -> Bool {
@@ -181,6 +195,11 @@ final class NotchManager {
         // `-RelaxDebugCalendar YES`: 달력 화면으로 시작
         if UserDefaults.standard.bool(forKey: "RelaxDebugCalendar") {
             controllers.forEach { $0.model.expand(); $0.model.openCalendar() }
+            // `-RelaxDebugAddEvent "<제목>"`: 일정 추가 폼까지 연다(`-RelaxDebugAddEventSave YES` 면 저장 후 4초 뒤 지움)
+            if UserDefaults.standard.string(forKey: "RelaxDebugAddEvent") != nil {
+                let models = controllers.map(\.model)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { models.forEach { $0.isAddingEvent = true } }
+            }
         }
         #endif
         mouseChanged()

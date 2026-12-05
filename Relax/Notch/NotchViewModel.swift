@@ -42,6 +42,15 @@ final class NotchViewModel: ObservableObject {
     @Published private(set) var showingCalendar = false
     static let calendarPanelHeight: CGFloat = 342
 
+    /// 달력 일정 카드에서 일정 추가 폼이 열린 상태. 열린 동안은 마우스가 나가도 접지 않고,
+    /// 글을 받도록 패널을 key 로 만든다(NotchWindowController). 닫히면 원래대로.
+    @Published var isAddingEvent = false {
+        didSet {
+            guard oldValue != isAddingEvent, !isAddingEvent, isExpanded, !isHovering else { return }
+            schedule(&collapseWork, after: collapseDelay) { [weak self] in self?.collapse() }
+        }
+    }
+
     /// 윗줄 톱니바퀴로 연 설정 화면 (3-9). 높이 332.
     enum SettingsPage { case main, apps }
     @Published private(set) var settingsPage: SettingsPage?
@@ -269,6 +278,7 @@ final class NotchViewModel: ObservableObject {
 
     private func mouseExited() {
         cancel(&expandWork)
+        if isExpanded && isAddingEvent { return }
         if isExpanded {
             schedule(&collapseWork, after: collapseDelay) { [weak self] in self?.collapse() }
         } else if isPeeking {
@@ -296,6 +306,7 @@ final class NotchViewModel: ObservableObject {
         // 다음에 펼치면 홈 카드부터 보여 준다.
         showingCalendar = false
         settingsPage = nil
+        isAddingEvent = false
     }
 
     func openCalendar() {
@@ -303,6 +314,7 @@ final class NotchViewModel: ObservableObject {
     }
 
     func closeCalendar() {
+        isAddingEvent = false
         withAnimation(Motion.expand) { showingCalendar = false }
     }
 

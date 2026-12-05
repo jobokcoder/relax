@@ -3,6 +3,8 @@ import SwiftUI
 /// 달력 (개발 지시문 3-4). 홈의 날짜 카드를 누르면 패널 전체가 이 화면으로 바뀐다(높이 342).
 struct CalendarPanelView: View {
     @ObservedObject var calendar: CalendarStore
+    /// 일정 추가 폼이 열렸는지(NotchViewModel.isAddingEvent)
+    @Binding var adding: Bool
     let onBack: () -> Void
 
     @State private var month = Date()
@@ -23,7 +25,7 @@ struct CalendarPanelView: View {
                     SummaryCard(calendar: calendar, month: month)
                         .frame(height: 90)
                         .modifier(RiseIn(index: 1))
-                    DayEventsCard(day: selected, events: calendar.events(on: selected)) { calendar.openCalendarApp() }
+                    DayEventsCard(calendar: calendar, day: selected, events: calendar.events(on: selected), adding: $adding)
                         .modifier(RiseIn(index: 2))
                 }
             }
@@ -32,6 +34,9 @@ struct CalendarPanelView: View {
         .padding(.bottom, Metrics.inset)
         .foregroundStyle(Theme.textWhite)
         .onAppear { calendar.ensureLoaded(month: month) }
+        // 다른 날을 누르거나 달을 바꾸면 폼은 닫는다.
+        .onChange(of: selected) { _, _ in adding = false }
+        .onChange(of: month) { _, _ in adding = false }
     }
 
     /// 윗줄: 뒤로 · "12월 2026" · 이전/다음 묶음 알약 · 캘린더에서 열기
@@ -337,18 +342,20 @@ private struct SummaryCard: View {
 // MARK: 고른 날 일정
 
 private struct DayEventsCard: View {
+    @ObservedObject var calendar: CalendarStore
     let day: Date
     let events: [CalEvent]
-    let onAdd: () -> Void
+    @Binding var adding: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(Self.title.string(from: day))
+            HStack(spacing: 6) {
+                Text(adding ? Self.addTitle.string(from: day) : Self.title.string(from: day))
                     .font(.suit(14, .bold))
                     .foregroundStyle(Color(hex: 0xE6E6EA))
+                    .contentTransition(.opacity)
                 Spacer(minLength: 0)
-                if !events.isEmpty {
+                if !events.isEmpty && !adding {
                     Text("\(events.count)개")
                         .font(.suit(12, .extrabold))
                         .foregroundStyle(Theme.clipboard)
@@ -356,17 +363,38 @@ private struct DayEventsCard: View {
                         .frame(height: 22)
                         .background(Capsule().fill(Theme.pill))
                         .contentTransition(.numericText())
+                    Button(action: open) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 11, weight: .heavy))
+                            .foregroundStyle(.black)
+                            .frame(width: 24, height: 24)
+                            .background(Circle().fill(Theme.clipboard))
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(PressableStyle())
+                    .accessibilityLabel("이 날에 일정 추가")
                 }
             }
             .padding(.horizontal, 6)
             .padding(.bottom, 2)
-            if events.isEmpty {
-                EmptyDay(onAdd: onAdd)
+            if adding {
+                Group {
+                    if calendar.access == .denied {
+                        AddEventLocked(calendar: calendar) { close() }
+                    } else {
+                        AddEventForm(calendar: calendar, day: day) { close() }
+                    }
+                }
+                .transition(.opacity.combined(with: .offset(y: 8)))
+            } else if events.isEmpty {
+                EmptyDay(onAdd: open)
             } else {
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: 6) {
                         ForEach(events) { event in
                             EventRow(event: event)
+                                // 새로 넣은 일정은 아래에서 떠오른다.
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
                     }
                     .padding(.bottom, 6)
@@ -377,7 +405,23 @@ private struct DayEventsCard: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(CardBackground())
         .animation(Motion.ease, value: events.map(\.id))
+        .animation(Motion.ease, value: adding)
     }
+
+    private func open() {
+        // 권한을 아직 묻지 않았으면 먼저 묻는다.
+        if calendar.access == .notDetermined { calendar.requestAccess() }
+        adding = true
+    }
+
+    private func close() { adding = false }
+
+    static let addTitle: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ko_KR")
+        formatter.dateFormat = "M월 d일에 일정 추가"
+        return formatter
+    }()
 
     static let title: DateFormatter = {
         let formatter = DateFormatter()
@@ -402,7 +446,7 @@ private struct EmptyDay: View {
                 .font(.suit(15, .bold))
                 .foregroundStyle(Color(hex: 0xE6E6EA))
             Button(action: onAdd) {
-                Text("캘린더에 추가")
+                Text("일정 추가")
                     .font(.suit(13, .bold))
                     .foregroundStyle(Theme.textLightGray)
                     .padding(.horizontal, 14)
@@ -411,7 +455,7 @@ private struct EmptyDay: View {
                     .contentShape(Capsule())
             }
             .buttonStyle(PressableStyle())
-            .accessibilityHint("캘린더 앱을 엶")
+            .accessibilityHint("이 날에 일정을 추가하는 칸을 엶")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -449,7 +493,7 @@ private struct EventRow: View {
 
 #if DEBUG
 #Preview("달력") {
-    CalendarPanelView(calendar: .preview(events: true), onBack: {})
+    CalendarPanelView(calendar: .preview(events: true), adding: .constant(false), onBack: {})
         .frame(width: 780, height: 342)
         .background(.black)
 }

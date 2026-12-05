@@ -22,7 +22,7 @@ struct ExpandedPanelView: View {
             }
             .transition(.opacity.animation(Motion.ease))
         } else if model.tab == .home && model.showingCalendar {
-            CalendarPanelView(calendar: model.calendar) { model.closeCalendar() }
+            CalendarPanelView(calendar: model.calendar, adding: $model.isAddingEvent) { model.closeCalendar() }
                 .transition(.opacity.animation(Motion.ease))
         } else {
             tabs
