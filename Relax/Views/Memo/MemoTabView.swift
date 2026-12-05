@@ -232,6 +232,7 @@ private struct MemoTextView: NSViewRepresentable {
 
         scrollView.documentView = textView
         context.coordinator.textView = textView
+        textView.refreshLinks()
         DispatchQueue.main.async { context.coordinator.reportHeight() }
         return scrollView
     }
@@ -241,6 +242,7 @@ private struct MemoTextView: NSViewRepresentable {
         guard let textView = context.coordinator.textView,
               !textView.hasMarkedText(), textView.string != text else { return }
         textView.string = text
+        (textView as? FocusTextView)?.refreshLinks()
         context.coordinator.reportHeight()
     }
 
@@ -258,6 +260,7 @@ private struct MemoTextView: NSViewRepresentable {
         func textDidChange(_ notification: Notification) {
             guard let textView else { return }
             parent.text = textView.string
+            (textView as? FocusTextView)?.refreshLinks()
             reportHeight()
             keepCaretVisible()
         }
@@ -316,6 +319,65 @@ private final class FocusTextView: NSTextView {
 
     /// 기본 동작은 한 번에 크게 옮기기도 해서, 스크롤은 Coordinator 가 한 줄씩 맡는다.
     override func scrollRangeToVisible(_ range: NSRange) { onScrollRequest() }
+
+    // MARK: 링크
+
+    private static let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+    private static let linkColor = NSColor(Theme.clipboard)
+    private var links: [(range: NSRange, url: URL)] = []
+
+    /// 글 속 주소를 찾아 파란색 + 밑줄로 보여 준다. 저장되는 글은 그대로 두고 보이는 모양만 바꾼다.
+    func refreshLinks() {
+        guard let layout = layoutManager else { return }
+        let text = string as NSString
+        let all = NSRange(location: 0, length: text.length)
+        layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: all)
+        layout.removeTemporaryAttribute(.underlineStyle, forCharacterRange: all)
+        links = (Self.detector?.matches(in: string, range: all) ?? []).compactMap { match in
+            guard let url = match.url, ["http", "https"].contains(url.scheme?.lowercased()) else { return nil }
+            return (match.range, url)
+        }
+        for link in links {
+            layout.addTemporaryAttributes(
+                [.foregroundColor: Self.linkColor, .underlineStyle: NSUnderlineStyle.single.rawValue],
+                forCharacterRange: link.range
+            )
+        }
+    }
+
+    private func link(at event: NSEvent) -> URL? {
+        guard !links.isEmpty, let layout = layoutManager, let container = textContainer else { return nil }
+        var point = convert(event.locationInWindow, from: nil)
+        point.x -= textContainerOrigin.x
+        point.y -= textContainerOrigin.y
+        let glyph = layout.glyphIndex(for: point, in: container)
+        guard layout.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container).contains(point) else { return nil }
+        let index = layout.characterIndexForGlyph(at: glyph)
+        return links.first { NSLocationInRange(index, $0.range) }?.url
+    }
+
+    /// Ctrl(또는 ⌘)을 누른 채 링크를 누르면 브라우저로 연다.
+    override func mouseDown(with event: NSEvent) {
+        if !event.modifierFlags.intersection([.control, .command]).isEmpty, let url = link(at: event) {
+            NSWorkspace.shared.open(url)
+            return
+        }
+        super.mouseDown(with: event)
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        if event.modifierFlags.contains(.control), link(at: event) != nil { return nil }
+        return super.menu(for: event)
+    }
+
+    /// 링크 위에서 Ctrl(또는 ⌘)을 누르고 있으면 손가락 모양 커서.
+    override func mouseMoved(with event: NSEvent) {
+        if !event.modifierFlags.intersection([.control, .command]).isEmpty, link(at: event) != nil {
+            NSCursor.pointingHand.set()
+        } else {
+            super.mouseMoved(with: event)
+        }
+    }
 }
 
 #Preview("메모 · 빈 상태") {
