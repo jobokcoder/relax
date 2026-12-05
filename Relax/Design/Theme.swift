@@ -47,7 +47,7 @@ enum Metrics {
 
     /// 패널 창 크기: 가장 큰 펼침(달력 342) + 어깨 + 그림자 여유.
     static let windowWidth: CGFloat = expandedWidth + expandedShoulder * 2 + 160
-    static let windowHeight: CGFloat = 342 + 140
+    static let windowHeight: CGFloat = 440 + 140
 }
 
 /// 움직임 규칙 (개발 지시문 5장). "동작 줄이기"가 켜져 있으면 짧은 페이드로 바꾼다.

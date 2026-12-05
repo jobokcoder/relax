@@ -56,8 +56,15 @@ struct ClipItem: Identifiable, Equatable {
 
 struct Memo: Codable, Identifiable, Equatable {
     let id: UUID
-    let text: String
-    let date: Date
+    var text: String
+    var date: Date
+
+    /// 목록에 보일 제목: 첫 줄(비어 있으면 "새 메모")
+    var title: String {
+        let first = text.split(whereSeparator: \.isNewline).first.map(String.init)?
+            .trimmingCharacters(in: .whitespaces) ?? ""
+        return first.isEmpty ? "새 메모" : first
+    }
 }
 
 /// 보관함 탭 데이터 (개발 지시문 3-5): 임시 보관 · 복사 기록 · 빠른 메모.
@@ -362,6 +369,47 @@ final class ShelfStore: ObservableObject {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         memos.insert(Memo(id: UUID(), text: text, date: Date()), at: 0)
+        Self.save(memos, to: memosURL)
+    }
+
+    /// 빈 새 메모를 맨 위에 만들고 그 id 를 돌려준다.
+    @discardableResult
+    func newMemo() -> UUID {
+        let memo = Memo(id: UUID(), text: "", date: Date())
+        memos.insert(memo, at: 0)
+        saveMemosSoon()
+        return memo.id
+    }
+
+    /// 쓰는 중에 계속 불린다. 저장은 0.5초 모아서 한 번.
+    func updateMemo(_ id: UUID, text: String) {
+        guard let index = memos.firstIndex(where: { $0.id == id }), memos[index].text != text else { return }
+        memos[index].text = text
+        memos[index].date = Date()
+        saveMemosSoon()
+    }
+
+    /// 아무것도 안 적은 메모는 치운다(다른 메모로 옮기거나 탭을 떠날 때).
+    func removeEmptyMemos(except keep: UUID? = nil) {
+        let before = memos.count
+        memos.removeAll { $0.id != keep && $0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        if memos.count != before { saveMemosSoon() }
+    }
+
+    private var memoSave: DispatchWorkItem?
+
+    private func saveMemosSoon() {
+        memoSave?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated { self?.saveMemosNow() }
+        }
+        memoSave = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: item)
+    }
+
+    func saveMemosNow() {
+        memoSave?.cancel()
+        memoSave = nil
         Self.save(memos, to: memosURL)
     }
 

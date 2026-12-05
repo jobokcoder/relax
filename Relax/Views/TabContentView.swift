@@ -5,6 +5,7 @@ struct TabContentView: View {
     let tab: NotchTab
     let timer: TimerEngine
     let shelf: ShelfStore
+    var onMemoTextHeight: (CGFloat) -> Void = { _ in }
 
     var body: some View {
         switch tab {
@@ -16,7 +17,7 @@ struct TabContentView: View {
         case .shelf:
             ShelfTabView(store: shelf)
         case .memo:
-            MemoTabView(store: shelf)
+            MemoTabView(store: shelf, onTextHeight: onMemoTextHeight)
         case .timer:
             TimerTabView(engine: timer)
         }

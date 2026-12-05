@@ -24,7 +24,9 @@ struct ExpandedPanelView: View {
             .padding(.horizontal, 4)
             .frame(height: Metrics.topRowHeight)
 
-            TabContentView(tab: model.tab, timer: model.timer, shelf: model.shelf)
+            TabContentView(tab: model.tab, timer: model.timer, shelf: model.shelf) { height in
+                model.setMemoTextHeight(height)
+            }
                 .id(model.tab)
                 .transition(.opacity.animation(Motion.ease))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

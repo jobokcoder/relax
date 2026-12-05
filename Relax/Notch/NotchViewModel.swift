@@ -116,7 +116,24 @@ final class NotchViewModel: ObservableObject {
     /// 펼친 패널 높이: 타이머가 끝난 화면은 232
     var panelHeight: CGFloat {
         if isDropping { return 226 }
+        if tab == .memo { return memoPanelHeight }
         return tab == .timer && timer.isDone ? 232 : tab.panelHeight
+    }
+
+    /// 메모 쓰기 영역의 글 높이. 길어지면 패널이 아래로 같이 늘어난다.
+    @Published private(set) var memoTextHeight: CGFloat = 0
+    /// 메모 탭 최대 높이(그 뒤로는 쓰기 영역이 스크롤)
+    static let memoMaxPanelHeight: CGFloat = 440
+
+    /// 윗줄 46 + 아래 여백 16 + 카드 안쪽 여백 28 + 쓰기 영역 위 4 + 글 + 한 줄 여유 24
+    private var memoPanelHeight: CGFloat {
+        let needed = Metrics.topRowHeight + Metrics.inset + 28 + 4 + memoTextHeight + 24
+        return min(Self.memoMaxPanelHeight, max(NotchTab.memo.panelHeight, needed.rounded()))
+    }
+
+    func setMemoTextHeight(_ height: CGFloat) {
+        guard abs(height - memoTextHeight) >= 1 else { return }
+        withAnimation(Motion.expand) { memoTextHeight = height }
     }
 
     // MARK: 모양

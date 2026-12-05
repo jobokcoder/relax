@@ -282,6 +282,23 @@ final class ShelfStoreTests: XCTestCase {
         XCTAssertEqual(ShelfStore(root: root).memos.map(\.text), ["둘째 메모", "첫 메모"])
     }
 
+    /// 메모장: 새 메모를 만들어 쓰면 저장되고, 첫 줄이 제목, 빈 메모는 치운다.
+    func testMemoEditing() {
+        let store = ShelfStore(root: root)
+        let id = store.newMemo()
+        XCTAssertEqual(store.memos.first?.title, "새 메모")
+        store.updateMemo(id, text: "장보기\n우유\n달걀")
+        XCTAssertEqual(store.memos.first?.title, "장보기")
+        store.saveMemosNow()
+        XCTAssertEqual(ShelfStore(root: root).memos.first?.text, "장보기\n우유\n달걀")
+
+        let empty = store.newMemo()
+        store.removeEmptyMemos(except: empty)
+        XCTAssertEqual(store.memos.count, 2)
+        store.removeEmptyMemos()
+        XCTAssertEqual(store.memos.map(\.title), ["장보기"])
+    }
+
     /// 파일은 복사본으로 보관되고, 원본을 지워도 남는다. 빼면 복사본도 지운다.
     func testFilesAreCopiedAndRemoved() async throws {
         let source = root.appendingPathComponent("원본.txt")
