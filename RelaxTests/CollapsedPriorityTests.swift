@@ -352,3 +352,14 @@ final class ShelfDragOutTests: XCTestCase {
         XCTAssertEqual(ShelfStore.dragOutAction(mode: .move, operation: .copy, fileStillThere: true), .trashLater)
     }
 }
+
+@MainActor
+final class ShelfRemoveClipTests: XCTestCase {
+    /// X 로 복사 기록 한 줄만 지운다.
+    func testRemoveClip() {
+        let store = ShelfStore(root: FileManager.default.temporaryDirectory.appendingPathComponent("relax-test-\(UUID().uuidString)"))
+        store.addClip("a"); store.addClip("b")
+        store.removeClip(store.clips[0])
+        XCTAssertEqual(store.clips.map(\.title), ["a"])
+    }
+}

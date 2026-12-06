@@ -148,7 +148,18 @@ final class ShelfStore: ObservableObject {
         return added.count
     }
 
+    /// 보관함에서 빼기(X · 오른쪽 클릭). 이동 설정이면 이 파일이 하나뿐인 원본일 수 있어 휴지통으로 보낸다.
     func remove(_ file: ShelfFile) {
+        let fileURL = url(of: file)
+        if FileManager.default.fileExists(atPath: fileURL.path),
+           (try? FileManager.default.trashItem(at: fileURL, resultingItemURL: nil)) == nil {
+            try? FileManager.default.removeItem(at: fileURL)
+        }
+        forget(file)
+    }
+
+    /// 목록에서 빼고 빈 보관 폴더를 치운다(파일은 이미 옮겨졌거나 휴지통에 감).
+    private func forget(_ file: ShelfFile) {
         try? FileManager.default.removeItem(at: url(of: file).deletingLastPathComponent())
         files.removeAll { $0.id == file.id }
         saveFiles()
@@ -177,7 +188,7 @@ final class ShelfStore: ObservableObject {
         case .keep:
             break
         case .forget:
-            remove(file)
+            forget(file)
         case .trashLater:
             files.removeAll { $0.id == file.id }
             saveFiles()
@@ -210,6 +221,12 @@ final class ShelfStore: ObservableObject {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         addClip(.text(text))
+    }
+
+    /// 복사 기록 한 줄 지우기(X)
+    func removeClip(_ clip: ClipItem) {
+        clips.removeAll { $0.id == clip.id }
+        if recopiedID == clip.id { recopiedID = nil }
     }
 
     /// 같은 내용이 이미 있으면 맨 위로 올린다.

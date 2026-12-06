@@ -121,6 +121,8 @@ private struct FileRow: View {
                 .font(.suit(14, .semibold))
                 .lineLimit(1)
                 .truncationMode(.middle)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            RemoveButton(label: "\(file.name) 보관함에서 빼기") { store.remove(file) }
         }
         .background(DragOutAnchor(anchor: anchor))
         // 두 번 누르면 기본 앱으로 연다.
@@ -168,23 +170,35 @@ private struct ClipsCard: View {
             }
             ForEach(store.clips) { clip in
                 let done = store.recopiedID == clip.id
-                Button { store.recopy(clip) } label: {
-                    PillRow(fill: done ? Theme.clipboard : nil) {
-                        ClipLeading(clip: clip, done: done)
-                        Text(done ? "다시 복사했어요" : clip.title)
-                            .font(.suit(14, .semibold))
-                            .foregroundStyle(done ? Color.black : Theme.textWhite)
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Image(systemName: done ? "checkmark" : "doc.on.doc")
-                            .font(.system(size: 12, weight: done ? .heavy : .semibold))
-                            .foregroundStyle(done ? Color.black : Theme.clipboard)
-                            .contentTransition(.symbolEffect(.replace))
+                // 줄을 누르면 다시 복사, 오른쪽 X 는 기록에서 지우기(두 버튼을 나란히)
+                PillRow(fill: done ? Theme.clipboard : nil) {
+                    Button { store.recopy(clip) } label: {
+                        HStack(spacing: 10) {
+                            ClipLeading(clip: clip, done: done)
+                            Text(done ? "다시 복사했어요" : clip.title)
+                                .font(.suit(14, .semibold))
+                                .foregroundStyle(done ? Color.black : Theme.textWhite)
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .frame(maxHeight: .infinity)
+                        .contentShape(Rectangle())
                     }
-                    .animation(Motion.ease, value: done)
+                    .buttonStyle(PressableStyle())
+                    .accessibilityLabel("\(clip.title) 다시 복사")
+                    if done {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 12, weight: .heavy))
+                            .foregroundStyle(Color.black)
+                            .frame(width: 22, height: 22)
+                            .transition(.scale.combined(with: .opacity))
+                    } else {
+                        RemoveButton(label: "\(clip.title) 기록에서 지우기") { store.removeClip(clip) }
+                            .transition(.scale.combined(with: .opacity))
+                    }
                 }
-                .buttonStyle(PressableStyle())
-                .accessibilityLabel("\(clip.title) 다시 복사")
+                .animation(Motion.ease, value: done)
+                .help("누르면 다시 복사해요")
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
@@ -192,7 +206,30 @@ private struct ClipsCard: View {
     }
 }
 
-/// 이미지는 작은 미리보기, 파일은 파일 아이콘. 텍스트는 없음.
+/// 줄 오른쪽 X(22pt 원): 마우스를 올리면 밝아진다.
+private struct RemoveButton: View {
+    let label: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.system(size: 9, weight: .heavy))
+                .foregroundStyle(hovering ? Theme.textWhite : Theme.textGray)
+                .frame(width: 22, height: 22)
+                .background(Circle().fill(hovering ? Theme.pressedTab : Color.clear))
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressableStyle())
+        .onHover { hovering = $0 }
+        .animation(Motion.ease, value: hovering)
+        .padding(.trailing, -6)
+        .accessibilityLabel(label)
+    }
+}
+
+/// 왼쪽 아이콘: 글은 글 아이콘, 이미지는 작은 미리보기, 파일은 파일 아이콘.
 private struct ClipLeading: View {
     let clip: ClipItem
     let done: Bool
@@ -200,7 +237,9 @@ private struct ClipLeading: View {
     var body: some View {
         switch clip.content {
         case .text:
-            EmptyView()
+            Image(systemName: "text.alignleft")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(done ? Color.black : Theme.clipboard)
         case .image:
             if let thumbnail = clip.thumbnail {
                 Image(nsImage: thumbnail)

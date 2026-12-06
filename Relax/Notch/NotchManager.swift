@@ -174,6 +174,15 @@ final class NotchManager {
         #if DEBUG
         // 화면 확인용: `-RelaxDebugExpanded YES` 로 실행하면 펼친 상태로 시작한다.
         if UserDefaults.standard.bool(forKey: "RelaxDebugExpanded") {
+            // `-RelaxDebugTab shelf`: 그 탭으로 펼친다.
+            if let tab = UserDefaults.standard.string(forKey: "RelaxDebugTab").flatMap(NotchTab.init(rawValue:)) {
+                controllers.forEach { $0.model.tab = tab }
+            }
+            // `-RelaxDebugClips YES`: 복사 기록 예시(글 · 파일)를 메모리에만 넣는다.
+            if UserDefaults.standard.bool(forKey: "RelaxDebugClips") {
+                shelf.addClip(.files([URL(fileURLWithPath: "/Applications/Safari.app")]))
+                shelf.addClip("회의록 초안: 다음 주 화요일까지 정리해서 공유")
+            }
             controllers.forEach { $0.model.expand() }
         }
         // `-RelaxDebugDropping YES`: 끌어다 놓기 패널로 시작
