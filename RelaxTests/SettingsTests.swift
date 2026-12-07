@@ -38,4 +38,37 @@ final class SettingsTests: XCTestCase {
         let keys = CollapsedNoticeSetting.allCases.map(\.storageKey)
         XCTAssertEqual(Set(keys).count, keys.count)
     }
+
+    /// 여는 방식: 바로(기존 0.15초) · 머무르면 0.6초 · 누르면 올려도 안 열림. 기본은 바로.
+    func testNotchOpenModeDelays() {
+        XCTAssertEqual(NotchOpenMode.instant.hoverDelay, 0.15)
+        XCTAssertEqual(NotchOpenMode.dwell.hoverDelay, 0.6)
+        XCTAssertNil(NotchOpenMode.click.hoverDelay)
+        XCTAssertEqual(Set(NotchOpenMode.allCases.map(\.symbol)).count, 3)
+    }
+
+    /// 단축키: 끔은 등록 안 함, 나머지는 스페이스 + 보조키가 서로 다름
+    func testShortcutCombos() {
+        XCTAssertNil(HotKeyCenter.combo(for: .off))
+        let a = HotKeyCenter.combo(for: .optionSpace), b = HotKeyCenter.combo(for: .shiftCommandSpace)
+        XCTAssertEqual(a?.key, 49)
+        XCTAssertEqual(b?.key, 49)
+        XCTAssertNotEqual(a?.modifiers, b?.modifiers)
+    }
+
+    /// 알림 시간 · 기간 값
+    func testNoticeDurations() {
+        XCTAssertEqual(NoticeShowDuration.allCases.map(\.seconds), [3, 5, 8])
+        XCTAssertEqual(NoticeKeepWindow.day.interval, 24 * 60 * 60)
+        XCTAssertEqual(NoticeKeepWindow.threeDays.interval, 3 * 24 * 60 * 60)
+    }
+
+    /// 온도: 섭씨는 반올림, 화씨는 바꿔서 반올림
+    func testWeatherDegrees() {
+        XCTAssertEqual(WeatherSetting.degrees(9.2, unit: .celsius), 9)
+        XCTAssertEqual(WeatherSetting.degrees(-3.2, unit: .celsius), -3)
+        XCTAssertEqual(WeatherSetting.degrees(0, unit: .fahrenheit), 32)
+        XCTAssertEqual(WeatherSetting.degrees(9.2, unit: .fahrenheit), 49)
+        XCTAssertEqual(WeatherSetting.degrees(-40, unit: .fahrenheit), -40)
+    }
 }

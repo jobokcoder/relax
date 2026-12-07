@@ -19,7 +19,7 @@ struct NoticesTabView: View {
                         .foregroundStyle(Theme.slack)
                         .frame(width: 44, height: 44)
                         .background(Circle().fill(Theme.pill))
-                    Text("최근 24시간 동안 온 알림이 없어요")
+                    Text("최근 \(NoticeKeepWindow.saved.title) 동안 온 알림이 없어요")
                         .font(.suit(14, .bold))
                         .foregroundStyle(Theme.textLightGray)
                 }

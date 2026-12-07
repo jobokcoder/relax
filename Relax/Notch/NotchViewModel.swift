@@ -58,9 +58,11 @@ final class NotchViewModel: ObservableObject {
     }
 
     /// 윗줄 톱니바퀴로 연 설정 화면 (3-9). 높이 332.
-    enum SettingsPage { case main, apps }
+    enum SettingsPage { case main, apps, more }
     @Published private(set) var settingsPage: SettingsPage?
     static let settingsPanelHeight: CGFloat = 332
+    /// 더 보기 화면은 카드 내용이 짧아 조금 낮다.
+    static let moreSettingsPanelHeight: CGFloat = 300
 
     /// 파일을 끌고 노치 근처에 와서 '끌어다 놓기' 패널이 열린 상태 (3-7)
     @Published private(set) var isDropping = false
@@ -88,8 +90,7 @@ final class NotchViewModel: ObservableObject {
     private var expandWork: DispatchWorkItem?
     private var collapseWork: DispatchWorkItem?
 
-    /// 마우스가 머물러야 펼치는 시간 / 벗어나 있어야 접는 시간 (개발 지시문 3-2)
-    private let expandDelay: TimeInterval = 0.15
+    /// 벗어나 있어야 접는 시간 (개발 지시문 3-2). 펼치는 시간은 설정의 여는 방식(NotchOpenMode)을 따른다.
     private let collapseDelay: TimeInterval = 0.4
 
     init(geometry: NotchGeometry, timer: TimerEngine, shelf: ShelfStore, calendar: CalendarStore, music: NowPlayingService, slack: SlackWatcher) {
@@ -192,7 +193,7 @@ final class NotchViewModel: ObservableObject {
     /// 펼친 패널 높이: 타이머가 끝난 화면은 232
     var panelHeight: CGFloat {
         if isDropping { return 226 }
-        if settingsPage != nil { return Self.settingsPanelHeight }
+        if let settingsPage { return settingsPage == .more ? Self.moreSettingsPanelHeight : Self.settingsPanelHeight }
         if tab == .home && showingCalendar { return Self.calendarPanelHeight }
         if tab == .memo { return memoPanelHeight }
         if tab == .notices { return Self.noticesPanelHeight(count: noticeCount) }
@@ -304,7 +305,9 @@ final class NotchViewModel: ObservableObject {
         if geometry.isVirtual && !isPeeking {
             withAnimation(Motion.expand) { isPeeking = true }
         }
-        schedule(&expandWork, after: expandDelay) { [weak self] in self?.expand() }
+        // 여는 방식이 '누르면'이면 올려도 펼치지 않는다(노치를 누르면 tapCollapsed 가 펼친다).
+        guard let delay = NotchOpenMode.saved.hoverDelay else { return }
+        schedule(&expandWork, after: delay) { [weak self] in self?.expand() }
     }
 
     private func mouseExited() {
@@ -353,9 +356,24 @@ final class NotchViewModel: ObservableObject {
         withAnimation(Motion.expand) { settingsPage = page }
     }
 
-    /// 알림 앱 화면이면 설정으로, 설정이면 탭으로 돌아간다.
+    /// 알림 앱 · 더 보기 화면이면 설정으로, 설정이면 탭으로 돌아간다.
     func settingsBack() {
-        withAnimation(Motion.expand) { settingsPage = settingsPage == .apps ? .main : nil }
+        withAnimation(Motion.expand) { settingsPage = settingsPage == .main ? nil : .main }
+    }
+
+    /// 단축키: 접혀 있으면 펼치고, 펼쳐 있으면 접는다.
+    func toggleFromShortcut() {
+        if isExpanded {
+            collapse()
+        } else {
+            expand()
+        }
+    }
+
+    /// 펼친 패널 밖을 눌렀을 때(단축키로 열고 다른 곳을 누른 경우 등) 접는다. 일정 추가 중이면 그대로 둔다.
+    func clickedOutside(at point: CGPoint) {
+        guard isExpanded, !isAddingEvent, !isDropping, !hitRect.contains(point) else { return }
+        collapse()
     }
 
     func select(_ newTab: NotchTab) {

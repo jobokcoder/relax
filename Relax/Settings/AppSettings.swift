@@ -167,3 +167,152 @@ enum LoginItem {
         return isEnabled
     }
 }
+
+// MARK: 더 보기 (노치 열기 · 단축키 · 알림 탭 · 날씨)
+
+/// 노치 여는 방식: 올리면 바로(기본) · 잠깐 머무르면 · 눌러야
+enum NotchOpenMode: String, CaseIterable, Identifiable {
+    case instant, dwell, click
+
+    static let storageKey = "notch.openMode"
+
+    var id: String { rawValue }
+
+    var symbol: String {
+        switch self {
+        case .instant: "cursorarrow.rays"
+        case .dwell: "hourglass"
+        case .click: "cursorarrow.click"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .instant: "바로"
+        case .dwell: "머무르면"
+        case .click: "누르면"
+        }
+    }
+
+    var caption: String {
+        switch self {
+        case .instant: "마우스를 올리면 바로 열려요"
+        case .dwell: "마우스를 0.6초 올려 두면 열려요"
+        case .click: "노치를 눌러야 열려요"
+        }
+    }
+
+    /// 마우스를 올린 뒤 펼치기까지 기다리는 시간. 누르기면 nil(올려도 펼치지 않음).
+    var hoverDelay: TimeInterval? {
+        switch self {
+        case .instant: 0.15
+        case .dwell: 0.6
+        case .click: nil
+        }
+    }
+
+    nonisolated static var saved: NotchOpenMode {
+        UserDefaults.standard.string(forKey: storageKey).flatMap(Self.init(rawValue:)) ?? .instant
+    }
+}
+
+/// 노치를 열고 닫는 단축키(어디서든). 기본은 끔.
+enum NotchShortcut: String, CaseIterable, Identifiable {
+    case off, optionSpace, shiftCommandSpace
+
+    static let storageKey = "notch.shortcut"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .off: "끔"
+        case .optionSpace: "⌥ Space"
+        case .shiftCommandSpace: "⇧⌘ Space"
+        }
+    }
+
+    var spokenTitle: String {
+        switch self {
+        case .off: "단축키 끔"
+        case .optionSpace: "옵션 스페이스"
+        case .shiftCommandSpace: "시프트 커맨드 스페이스"
+        }
+    }
+
+    nonisolated static var saved: NotchShortcut {
+        UserDefaults.standard.string(forKey: storageKey).flatMap(Self.init(rawValue:)) ?? .off
+    }
+}
+
+/// 메신저 알림이 접힌 노치에 보이는 시간(초): 3 · 5(기본) · 8
+enum NoticeShowDuration: Int, CaseIterable, Identifiable {
+    case short = 3, normal = 5, long = 8
+
+    static let storageKey = "notices.showSeconds"
+
+    var id: Int { rawValue }
+    var title: String { "\(rawValue)초" }
+    var seconds: TimeInterval { TimeInterval(rawValue) }
+
+    nonisolated static var saved: NoticeShowDuration {
+        NoticeShowDuration(rawValue: UserDefaults.standard.integer(forKey: storageKey)) ?? .normal
+    }
+}
+
+/// 알림 탭 목록에 남기는 기간: 6시간 · 하루(기본) · 3일
+enum NoticeKeepWindow: Int, CaseIterable, Identifiable {
+    case sixHours = 6, day = 24, threeDays = 72
+
+    static let storageKey = "notices.keepHours"
+
+    var id: Int { rawValue }
+
+    var title: String {
+        switch self {
+        case .sixHours: "6시간"
+        case .day: "하루"
+        case .threeDays: "3일"
+        }
+    }
+
+    var interval: TimeInterval { TimeInterval(rawValue) * 60 * 60 }
+
+    nonisolated static var saved: NoticeKeepWindow {
+        NoticeKeepWindow(rawValue: UserDefaults.standard.integer(forKey: storageKey)) ?? .day
+    }
+}
+
+/// 날씨: 보이기(기본 켬) · 온도 단위(기본 °C)
+enum WeatherSetting {
+    static let enabledKey = "weather.enabled"
+    static let unitKey = "weather.unit"
+
+    enum Unit: String, CaseIterable, Identifiable {
+        case celsius, fahrenheit
+        var id: String { rawValue }
+        var title: String { self == .celsius ? "°C" : "°F" }
+    }
+
+    nonisolated static var isEnabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
+
+    nonisolated static var unit: Unit {
+        UserDefaults.standard.string(forKey: unitKey).flatMap(Unit.init(rawValue:)) ?? .celsius
+    }
+
+    /// 섭씨 값을 고른 단위의 반올림 정수로
+    nonisolated static func degrees(_ celsius: Double, unit: Unit = unit) -> Int {
+        let value = unit == .celsius ? celsius : celsius * 9 / 5 + 32
+        return Int(value.rounded())
+    }
+}
+
+/// 앱 정보: "1.0 (1)"
+enum AppInfo {
+    static var version: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? "–"
+        let build = info?["CFBundleVersion"] as? String
+        return build.map { "\(short) (\($0))" } ?? short
+    }
+}

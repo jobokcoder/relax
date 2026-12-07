@@ -6,13 +6,16 @@ struct SettingsPanelView: View {
     @ObservedObject var calendar: CalendarStore
     @ObservedObject var slack: SlackWatcher
     let onOpenApps: () -> Void
+    let onOpenMore: () -> Void
     let onBack: () -> Void
     /// 강조색 직접 고르기 창(오른쪽 칸을 덮음)
     @State private var pickingAccent = false
 
     var body: some View {
         VStack(spacing: 0) {
-            SettingsTopRow(title: "설정", backLabel: "탭으로 돌아가기", onBack: onBack)
+            SettingsTopRow(title: "설정", backLabel: "탭으로 돌아가기", onBack: onBack) {
+                MorePill(action: onOpenMore)
+            }
             HStack(alignment: .top, spacing: Metrics.cardGap) {
                 // 폭 748 = 알림 263 + 연결 239 + 오른쪽 226 + 간격 20 (시안 비율 1.1 : 1 : 0.95)
                 NoticeSwitchCard()
@@ -60,11 +63,12 @@ struct SettingsPanelView: View {
     }
 }
 
-/// 설정 · 알림 앱 화면 윗줄: 뒤로 + 제목
-struct SettingsTopRow: View {
+/// 설정 · 알림 앱 화면 윗줄: 뒤로 + 제목 (+ 오른쪽 끝 버튼)
+struct SettingsTopRow<Trailing: View>: View {
     let title: String
     let backLabel: String
     let onBack: () -> Void
+    @ViewBuilder var trailing: Trailing
 
     var body: some View {
         HStack(spacing: 10) {
@@ -72,16 +76,51 @@ struct SettingsTopRow: View {
             Text(title)
                 .font(.suit(16, .extrabold))
             Spacer(minLength: 0)
+            trailing
         }
         .padding(.horizontal, 4)
         .frame(height: Metrics.topRowHeight)
     }
 }
 
+extension SettingsTopRow where Trailing == EmptyView {
+    init(title: String, backLabel: String, onBack: @escaping () -> Void) {
+        self.init(title: title, backLabel: backLabel, onBack: onBack) { EmptyView() }
+    }
+}
+
+/// 설정 윗줄 오른쪽 "더 보기 ›" 알약
+private struct MorePill: View {
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 12, weight: .bold))
+                Text("더 보기")
+                    .font(.suit(13, .bold))
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .heavy))
+            }
+            .foregroundStyle(hovering ? Theme.textWhite : Theme.textLightGray)
+            .padding(.horizontal, 14)
+            .frame(height: 34)
+            .background(Capsule().fill(hovering ? Theme.pressedTab : Theme.pill))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressableStyle())
+        .onHover { hovering = $0 }
+        .animation(Motion.ease, value: hovering)
+        .accessibilityLabel("설정 더 보기: 노치 여는 방식, 단축키, 알림 탭, 날씨")
+    }
+}
+
 // MARK: 카드
 
 /// 설정 카드 바탕(카드색, 위쪽 얇은 빛)
-private struct SettingsCard<Content: View>: View {
+struct SettingsCard<Content: View>: View {
     let title: String
     var spacing: CGFloat = 6
     @ViewBuilder let content: Content
@@ -101,7 +140,7 @@ private struct SettingsCard<Content: View>: View {
     }
 }
 
-private var cardBackground: some View {
+var cardBackground: some View {
     RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous)
         .fill(Theme.card)
         .overlay(alignment: .top) {
@@ -657,7 +696,7 @@ struct RelaxSwitch: View {
 
 #if DEBUG
 #Preview("설정") {
-    SettingsPanelView(calendar: CalendarStore(), slack: SlackWatcher(), onOpenApps: {}, onBack: {})
+    SettingsPanelView(calendar: CalendarStore(), slack: SlackWatcher(), onOpenApps: {}, onOpenMore: {}, onBack: {})
         .frame(width: 780, height: 332)
         .background(.black)
 }

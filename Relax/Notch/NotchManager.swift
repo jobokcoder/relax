@@ -113,6 +113,8 @@ final class NotchManager {
     private var screenObserver: NSObjectProtocol?
     private var defaultsObserver: NSObjectProtocol?
     private var lastMode = ExternalNotchMode.current
+    private var lastShortcut = NotchShortcut.off
+    private var lastKeepWindow = NoticeKeepWindow.saved
 
     func start() {
         shelf.startWatchingClipboard()
@@ -121,6 +123,10 @@ final class NotchManager {
         slack.start()
         dragStartCount = dragPasteboard.changeCount
         rebuild()
+        // 노치를 열고 닫는 단축키(설정 › 더 보기). 바뀌면 defaultsObserver 가 다시 건다.
+        HotKeyCenter.shared.onPress = { [weak self] in self?.toggleFromShortcut() }
+        HotKeyCenter.shared.apply()
+        lastShortcut = NotchShortcut.saved
         #if DEBUG
         // 화면 확인용: `-RelaxDebugTimerSeconds 8` 로 실행하면 8초 타이머를 바로 시작한다.
         let debugSeconds = UserDefaults.standard.integer(forKey: "RelaxDebugTimerSeconds")
@@ -137,7 +143,16 @@ final class NotchManager {
             forName: UserDefaults.didChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, ExternalNotchMode.current != self.lastMode else { return }
+                guard let self else { return }
+                if NotchShortcut.saved != self.lastShortcut {
+                    self.lastShortcut = NotchShortcut.saved
+                    HotKeyCenter.shared.apply()
+                }
+                if NoticeKeepWindow.saved != self.lastKeepWindow {
+                    self.lastKeepWindow = NoticeKeepWindow.saved
+                    self.slack.trimHistory()
+                }
+                guard ExternalNotchMode.current != self.lastMode else { return }
                 self.rebuild()
             }
         }
@@ -197,9 +212,10 @@ final class NotchManager {
                 body: "회의 자료 올려 두었어요, 확인 부탁드려요. 내일 오전 10시 회의 전까지 봐 주시면 돼요"
             ))
         }
-        // `-RelaxDebugSettings main|apps`: 설정 화면으로 시작
+        // `-RelaxDebugSettings main|apps|more`: 설정 화면으로 시작
         if let page = UserDefaults.standard.string(forKey: "RelaxDebugSettings") {
-            controllers.forEach { $0.model.expand(); $0.model.openSettings(page == "apps" ? .apps : .main) }
+            let target: NotchViewModel.SettingsPage = page == "apps" ? .apps : page == "more" ? .more : .main
+            controllers.forEach { $0.model.expand(); $0.model.openSettings(target) }
         }
         // `-RelaxDebugCalendar YES`: 달력 화면으로 시작
         if UserDefaults.standard.bool(forKey: "RelaxDebugCalendar") {
@@ -220,6 +236,8 @@ final class NotchManager {
         switch type {
         case .leftMouseDown:
             dragStartCount = dragPasteboard.changeCount
+            let point = NSEvent.mouseLocation
+            controllers.forEach { $0.model.clickedOutside(at: point) }
         case .leftMouseUp:
             if isFileDragging { endFileDrag() }
             ShelfStore.isDraggingOut = false
@@ -243,6 +261,21 @@ final class NotchManager {
     private func endFileDrag() {
         isFileDragging = false
         controllers.forEach { $0.model.fileDragEnded() }
+    }
+
+    /// 단축키: 마우스가 있는 화면의 노치를 열고 닫는다(없으면 첫 화면).
+    private func toggleFromShortcut() {
+        let point = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { NSMouseInRect(point, $0.frame, false) }
+        let target = controllers.first { controller in
+            guard let screen else { return false }
+            let geometry = controller.model.geometry
+            return screen.frame.contains(CGPoint(x: geometry.centerX, y: geometry.topY - 1))
+        } ?? controllers.first
+        // 다른 화면에 펼쳐 둔 노치는 접는다.
+        controllers.filter { $0 !== target }.forEach { $0.model.collapse() }
+        target?.model.toggleFromShortcut()
+        mouseChanged()
     }
 
     private func mouseChanged() {

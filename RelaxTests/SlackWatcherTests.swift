@@ -72,6 +72,16 @@ final class NoticeHistoryTests: XCTestCase {
         XCTAssertEqual(history.count, SlackWatcher.historyLimit)
         XCTAssertEqual(history.first?.id, 60)
     }
+
+    /// 남기는 기간보다 오래된 알림은 합칠 때 빠진다.
+    func testMergeDropsOlderThanKeepWindow() {
+        let now = Date()
+        let old = SlackMessage(id: 1, sender: "a", text: "옛 알림", date: now.addingTimeInterval(-7 * 60 * 60))
+        let fresh = SlackMessage(id: 2, sender: "b", text: "새 알림", date: now.addingTimeInterval(-60))
+        let since = now.addingTimeInterval(-NoticeKeepWindow.sixHours.interval)
+        XCTAssertEqual(SlackWatcher.merged(history: [old], adding: [fresh], since: since).map(\.id), [2])
+        XCTAssertEqual(SlackWatcher.merged(history: [old], adding: [fresh]).map(\.id), [2, 1])
+    }
 }
 
 final class NoticeSenderTests: XCTestCase {

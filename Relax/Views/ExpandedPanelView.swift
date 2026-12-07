@@ -14,10 +14,13 @@ struct ExpandedPanelView: View {
                 case .main:
                     SettingsPanelView(
                         calendar: model.calendar, slack: model.slack,
-                        onOpenApps: { model.openSettings(.apps) }, onBack: { model.settingsBack() }
+                        onOpenApps: { model.openSettings(.apps) }, onOpenMore: { model.openSettings(.more) },
+                        onBack: { model.settingsBack() }
                     )
                 case .apps:
                     NoticeAppsPanelView { model.settingsBack() }
+                case .more:
+                    MoreSettingsPanelView(slack: model.slack) { model.settingsBack() }
                 }
             }
             .transition(.opacity.animation(Motion.ease))

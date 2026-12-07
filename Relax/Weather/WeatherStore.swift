@@ -140,7 +140,8 @@ final class WeatherStore: NSObject, ObservableObject, CLLocationManagerDelegate 
 
     /// 화면에 보일 때 부른다: 권한을 처음 묻거나, 오래된 값이면 새로 읽는다.
     func refreshIfNeeded() {
-        guard !debugFake else { return }
+        // 설정에서 날씨를 끄면 위치도 묻지 않고 읽지도 않는다.
+        guard !debugFake, WeatherSetting.isEnabled else { return }
         switch access {
         case .notDetermined:
             manager.requestWhenInUseAuthorization()

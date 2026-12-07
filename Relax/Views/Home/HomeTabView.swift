@@ -101,28 +101,35 @@ private struct DateCard: View {
 /// 위치 권한이 없으면 "날씨 보기" 작은 알약(누르면 권한 묻기 · 설정 열기).
 private struct WeatherBadge: View {
     @ObservedObject var store: WeatherStore
+    @AppStorage(WeatherSetting.enabledKey) private var enabled = true
+    @AppStorage(WeatherSetting.unitKey) private var unitRaw = WeatherSetting.Unit.celsius.rawValue
+
+    private var unit: WeatherSetting.Unit { WeatherSetting.Unit(rawValue: unitRaw) ?? .celsius }
+    private func deg(_ celsius: Double) -> Int { WeatherSetting.degrees(celsius, unit: unit) }
 
     var body: some View {
-        if let now = store.weather, store.access == .granted {
+        if !enabled {
+            EmptyView()
+        } else if let now = store.weather, store.access == .granted {
             VStack(alignment: .trailing, spacing: 2) {
                 HStack(spacing: 6) {
                     Image(systemName: now.symbol)
                         .symbolRenderingMode(.multicolor)
                         .font(.system(size: 20, weight: .semibold))
-                    Text("\(Int(now.temperature.rounded()))°")
+                    Text("\(deg(now.temperature))°")
                         .font(.suit(26, .extrabold))
                         .tracking(-0.6)
                         .monospacedDigit()
                         .contentTransition(.numericText())
                 }
-                Text("\(now.summary) · \(Int(now.high.rounded()))° / \(Int(now.low.rounded()))°")
+                Text("\(now.summary) · \(deg(now.high))° / \(deg(now.low))°")
                     .font(.suit(12, .semibold))
                     .foregroundStyle(Theme.textGray)
                     .lineLimit(1)
                     .fixedSize()
             }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("날씨 \(now.summary), \(Int(now.temperature.rounded()))도, 최고 \(Int(now.high.rounded()))도 최저 \(Int(now.low.rounded()))도")
+            .accessibilityLabel("날씨 \(now.summary), \(unit == .celsius ? "섭씨" : "화씨") \(deg(now.temperature))도, 최고 \(deg(now.high))도 최저 \(deg(now.low))도")
         } else if store.access == .denied {
             Button { store.openLocationSettings() } label: {
                 HStack(spacing: 5) {

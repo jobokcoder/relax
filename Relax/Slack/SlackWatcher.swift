@@ -35,19 +35,20 @@ final class SlackWatcher: ObservableObject {
     enum Access: Equatable { case unknown, granted, denied }
 
     nonisolated static let slackBundleID = "com.tinyspeck.slackmacgap"
-    /// 접힌 노치에 보이는 시간(초): 보라 줄이 이만큼 동안 줄어든다.
-    static let showDuration: TimeInterval = 5
+    /// 접힌 노치에 보이는 시간(초): 보라 줄이 이만큼 동안 줄어든다. 설정 › 더 보기에서 3 · 5 · 8초.
+    static var showDuration: TimeInterval { NoticeShowDuration.saved.seconds }
 
     @Published private(set) var access: Access = .unknown
     /// 지금 접힌 노치에 보여 줄 메시지(5초 동안)
     @Published private(set) var showing: SlackMessage?
     /// 알림 탭 목록(새것이 위). 알림 내용은 민감할 수 있어 메모리에만 둔다.
-    /// 앱을 켤 때 최근 24시간 알림을 채우고, 그 뒤 오는 알림을 위에 쌓는다.
+    /// 앱을 켤 때 남기는 기간(기본 하루) 안의 알림을 채우고, 그 뒤 오는 알림을 위에 쌓는다.
     @Published private(set) var history: [SlackMessage] = []
 
     /// 알림 탭에 남기는 개수 · 앱을 켤 때 가져오는 기간
     nonisolated static let historyLimit = 50
-    nonisolated static let historyWindow: TimeInterval = 24 * 60 * 60
+    /// 설정 › 더 보기에서 6시간 · 하루 · 3일
+    nonisolated static var historyWindow: TimeInterval { NoticeKeepWindow.saved.interval }
 
     private var lastRecordID: Int64?
     private var pollTimer: Timer?
@@ -85,7 +86,7 @@ final class SlackWatcher: ObservableObject {
             if access != .granted { access = .granted }
             let isFirst = lastRecordID == nil
             lastRecordID = max(lastRecordID ?? 0, maxID)
-            history = Self.merged(history: history, adding: messages)
+            history = Self.merged(history: history, adding: messages, since: Date().addingTimeInterval(-Self.historyWindow))
             // 앱을 켜기 전에 온 알림은 접힌 노치에 띄우지 않는다(목록에만 넣는다).
             if !isFirst, let newest = messages.last { show(newest) }
         }
@@ -114,10 +115,13 @@ final class SlackWatcher: ObservableObject {
     }
 
     /// 새 알림(오래된 것부터)을 목록 위에 쌓는다. 같은 번호는 한 번만, 최대 50개.
-    nonisolated static func merged(history: [SlackMessage], adding messages: [SlackMessage]) -> [SlackMessage] {
+    /// since 를 주면 그보다 오래된 알림은 뺀다(남기는 기간).
+    nonisolated static func merged(history: [SlackMessage], adding messages: [SlackMessage], since: Date? = nil) -> [SlackMessage] {
         let known = Set(history.map(\.id))
         let fresh = messages.filter { !known.contains($0.id) }.reversed()
-        return Array((fresh + history).prefix(historyLimit))
+        let all = fresh + history
+        let kept = since.map { limit in all.filter { $0.date >= limit } } ?? Array(all)
+        return Array(kept.prefix(historyLimit))
     }
 
     /// 알림 탭에서 누른 알림: Slack 은 그 대화로, 다른 앱은 그 앱을 연다.
@@ -134,6 +138,12 @@ final class SlackWatcher: ObservableObject {
 
     func clearHistory() {
         history.removeAll()
+    }
+
+    /// 남기는 기간을 줄였을 때 오래된 알림을 바로 뺀다. 늘린 기간만큼은 다음에 앱을 켤 때 채워진다.
+    func trimHistory() {
+        let trimmed = Self.merged(history: history, adding: [], since: Date().addingTimeInterval(-Self.historyWindow))
+        if trimmed.count != history.count { history = trimmed }
     }
 
     /// 시스템 설정의 '전체 디스크 접근 권한' 화면을 연다(7단계 설정 · 첫 실행 화면에서도 씀).
@@ -192,7 +202,7 @@ final class SlackWatcher: ObservableObject {
             let id = sqlite3_column_int64(statement, 0)
             maxID = max(maxID, id)
             let date = Date(timeIntervalSinceReferenceDate: sqlite3_column_double(statement, 2))
-            // 처음 읽을 때는 알림 탭에 채울 최근 24시간 것만 읽는다.
+            // 처음 읽을 때는 알림 탭에 채울 최근 것(남기는 기간)만 읽는다.
             if after == nil, date < recentSince { continue }
             guard let blob = sqlite3_column_blob(statement, 1) else { continue }
             let data = Data(bytes: blob, count: Int(sqlite3_column_bytes(statement, 1)))
