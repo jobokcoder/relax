@@ -3,11 +3,14 @@ import Observation
 import ServiceManagement
 import SwiftUI
 
-/// 강조색 네 가지 (개발 지시문 2-2): 주황 · 라임 · 분홍 · 흰색
+/// 추천 강조색 (개발 지시문 2-2 의 네 가지 + 추가 네 가지). 앞 네 개는 설정 카드에 바로 보인다.
+/// 그 밖의 색은 "직접 고르기"(색상 · 진하기)로 정하고 "#RRGGBB" 로 저장한다.
 enum AccentChoice: String, CaseIterable, Identifiable {
-    case orange, lime, pink, white
+    case orange, lime, pink, white, sky, violet, mint, yellow
 
     static let storageKey = "accentColor"
+    /// 설정 카드에 바로 보이는 추천 색
+    static let cardChoices: [AccentChoice] = [.orange, .lime, .pink, .white]
 
     var id: String { rawValue }
 
@@ -17,6 +20,10 @@ enum AccentChoice: String, CaseIterable, Identifiable {
         case .lime: 0xC6F05A
         case .pink: 0xFF6FA8
         case .white: 0xFFFFFF
+        case .sky: 0x5AB8FF
+        case .violet: 0xB69CFF
+        case .mint: 0x4FE3B5
+        case .yellow: 0xFFD23F
         }
     }
 
@@ -26,11 +33,62 @@ enum AccentChoice: String, CaseIterable, Identifiable {
         case .lime: "라임"
         case .pink: "분홍"
         case .white: "흰색"
+        case .sky: "하늘"
+        case .violet: "보라"
+        case .mint: "민트"
+        case .yellow: "노랑"
         }
     }
+}
 
-    static var saved: AccentChoice {
-        UserDefaults.standard.string(forKey: storageKey).flatMap(Self.init(rawValue:)) ?? .orange
+/// 강조색 저장 값 ↔ 색. 저장 값은 추천 색 이름("orange") 또는 직접 고른 색("#4FE3B5").
+enum AccentColor {
+    static let fallback: UInt32 = AccentChoice.orange.hex
+
+    nonisolated static func hex(from stored: String?) -> UInt32 {
+        guard let stored else { return fallback }
+        if let choice = AccentChoice(rawValue: stored) { return choice.hex }
+        if stored.hasPrefix("#"), stored.count == 7, let value = UInt32(stored.dropFirst(), radix: 16) { return value }
+        return fallback
+    }
+
+    /// 추천 색과 같으면 그 이름으로, 아니면 "#RRGGBB" 로 저장한다.
+    nonisolated static func stored(for hex: UInt32) -> String {
+        AccentChoice.allCases.first { $0.hex == hex }?.rawValue ?? String(format: "#%06X", hex)
+    }
+
+    nonisolated static var savedHex: UInt32 { hex(from: UserDefaults.standard.string(forKey: AccentChoice.storageKey)) }
+
+    /// 직접 고르기: 색상(0~1) · 진하기(0~1). 검은 노치 위에서 잘 보이게 밝기는 1로 둔다.
+    nonisolated static func hex(hue: Double, saturation: Double) -> UInt32 {
+        let h = (hue.truncatingRemainder(dividingBy: 1) + 1).truncatingRemainder(dividingBy: 1) * 6
+        let s = min(max(saturation, 0), 1)
+        let c = s, x = c * (1 - abs(h.truncatingRemainder(dividingBy: 2) - 1)), m = 1 - c
+        let (r, g, b): (Double, Double, Double) = switch Int(h) {
+        case 0: (c, x, 0)
+        case 1: (x, c, 0)
+        case 2: (0, c, x)
+        case 3: (0, x, c)
+        case 4: (x, 0, c)
+        default: (c, 0, x)
+        }
+        func byte(_ v: Double) -> UInt32 { UInt32(((v + m) * 255).rounded()) }
+        return byte(r) << 16 | byte(g) << 8 | byte(b)
+    }
+
+    /// 색 → (색상, 진하기). 슬라이더를 지금 색에 맞춰 놓을 때 쓴다.
+    nonisolated static func hueSaturation(of hex: UInt32) -> (hue: Double, saturation: Double) {
+        let r = Double((hex >> 16) & 0xFF) / 255, g = Double((hex >> 8) & 0xFF) / 255, b = Double(hex & 0xFF) / 255
+        let maxV = max(r, g, b), minV = min(r, g, b), delta = maxV - minV
+        let saturation = maxV == 0 ? 0 : delta / maxV
+        guard delta > 0 else { return (0, saturation) }
+        var hue: Double
+        if maxV == r { hue = ((g - b) / delta).truncatingRemainder(dividingBy: 6) }
+        else if maxV == g { hue = (b - r) / delta + 2 }
+        else { hue = (r - g) / delta + 4 }
+        hue /= 6
+        if hue < 0 { hue += 1 }
+        return (hue, saturation)
     }
 }
 
@@ -39,12 +97,18 @@ enum AccentChoice: String, CaseIterable, Identifiable {
 @MainActor @Observable
 final class AccentStore {
     static let shared = AccentStore()
-    private(set) var choice = AccentChoice.saved
+    private(set) var hex = AccentColor.savedHex
 
-    /// 설정 화면이 `@AppStorage` 값을 바꾼 뒤 부른다.
+    /// 저장하고 바로 반영한다.
+    func set(_ hex: UInt32) {
+        UserDefaults.standard.set(AccentColor.stored(for: hex), forKey: AccentChoice.storageKey)
+        if hex != self.hex { self.hex = hex }
+    }
+
+    /// 다른 곳에서 UserDefaults 값을 바꾼 뒤 부른다.
     func reload() {
-        let saved = AccentChoice.saved
-        if saved != choice { choice = saved }
+        let saved = AccentColor.savedHex
+        if saved != hex { hex = saved }
     }
 }
 

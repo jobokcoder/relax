@@ -17,7 +17,7 @@ enum Theme {
 
     static let accentDefault = Color(hex: 0xFF7A1A)
     /// 지금 쓰는 강조색(설정에서 고름). 바꾸면 이 값을 읽은 화면이 바로 다시 그려진다.
-    @MainActor static var accent: Color { Color(hex: AccentStore.shared.choice.hex) }
+    @MainActor static var accent: Color { Color(hex: AccentStore.shared.hex) }
     static let file = Color(hex: 0xFFD04D)
     static let clipboard = Color(hex: 0x6DB2FF)
     static let slack = Color(hex: 0xB69CFF)

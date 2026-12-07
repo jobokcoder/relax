@@ -7,6 +7,8 @@ struct SettingsPanelView: View {
     @ObservedObject var slack: SlackWatcher
     let onOpenApps: () -> Void
     let onBack: () -> Void
+    /// 강조색 직접 고르기 창(오른쪽 칸을 덮음)
+    @State private var pickingAccent = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -20,7 +22,7 @@ struct SettingsPanelView: View {
                     .frame(width: 239)
                     .modifier(RiseIn(index: 1))
                 VStack(spacing: Metrics.cardGap) {
-                    AccentCard()
+                    AccentCard { withAnimation(Self.popupMotion) { pickingAccent = true } }
                         .frame(height: 98)
                         .modifier(RiseIn(index: 2))
                     LoginItemRow()
@@ -29,12 +31,32 @@ struct SettingsPanelView: View {
                         .modifier(RiseIn(index: 4))
                 }
                 .frame(width: 226)
+                .overlay {
+                    if pickingAccent {
+                        AccentPicker { withAnimation(Self.popupMotion) { pickingAccent = false } }
+                            .padding(-6)
+                            .transition(.scale(scale: 0.9, anchor: .top).combined(with: .offset(y: 6)).combined(with: .opacity))
+                            .zIndex(1)
+                    }
+                }
             }
         }
         .padding(.horizontal, Metrics.inset)
         .padding(.bottom, Metrics.inset)
         .foregroundStyle(Theme.textWhite)
-        .onAppear { calendar.recheckAccess() }
+        .onAppear {
+            calendar.recheckAccess()
+            #if DEBUG
+            // `-RelaxDebugAccentPicker YES`: 강조색 직접 고르기 창을 연 채로
+            if UserDefaults.standard.bool(forKey: "RelaxDebugAccentPicker") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { withAnimation(Self.popupMotion) { pickingAccent = true } }
+            }
+            #endif
+        }
+    }
+
+    static var popupMotion: Animation {
+        Motion.reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.36, dampingFraction: 0.8)
     }
 }
 
@@ -307,38 +329,223 @@ private struct AppIconStack: View {
     }
 }
 
-/// 강조색 원 4개. 고른 원에는 흰 고리.
+/// 강조색: 추천 4개 + 직접 고르기 원. 고른 원에는 흰 고리.
 private struct AccentCard: View {
-    @AppStorage(AccentChoice.storageKey) private var accent = AccentChoice.orange.rawValue
+    let onCustom: () -> Void
+    private var current: UInt32 { AccentStore.shared.hex }
+    private var isCustom: Bool { !AccentChoice.cardChoices.contains { $0.hex == current } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("강조색").font(.suit(15, .extrabold))
-            HStack(spacing: 10) {
-                ForEach(AccentChoice.allCases) { choice in
-                    let selected = choice.rawValue == accent
+            HStack(spacing: 6) {
+                ForEach(AccentChoice.cardChoices) { choice in
+                    let selected = choice.hex == current
                     Button {
-                        withAnimation(Motion.ease) { accent = choice.rawValue }
-                        AccentStore.shared.reload()
+                        withAnimation(Motion.ease) { AccentStore.shared.set(choice.hex) }
                     } label: {
-                        Circle()
-                            .fill(Color(hex: choice.hex))
-                            .frame(width: 36, height: 36)
-                            .padding(3)
-                            .overlay(Circle().strokeBorder(.white, lineWidth: selected ? 2 : 0))
-                            .contentShape(Circle())
+                        AccentDot(hex: choice.hex, size: 30, selected: selected)
                     }
                     .buttonStyle(PressableStyle())
                     .accessibilityLabel(choice.name)
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
+                // 직접 고르기: 무지개 테두리. 추천 4개 밖의 색이면 안에 그 색이 찬다.
+                Button(action: onCustom) {
+                    ZStack {
+                        Circle().fill(isCustom ? Color(hex: current) : Theme.pill)
+                            .padding(4)
+                        Circle().strokeBorder(AccentPicker.rainbow, lineWidth: 3)
+                        if !isCustom {
+                            Image(systemName: "plus")
+                                .font(.system(size: 11, weight: .heavy))
+                                .foregroundStyle(Theme.textLightGray)
+                        }
+                    }
+                    .frame(width: 30, height: 30)
+                    .padding(2)
+                    .overlay(Circle().strokeBorder(.white, lineWidth: isCustom ? 2 : 0))
+                    .contentShape(Circle())
+                }
+                .buttonStyle(PressableStyle())
+                .accessibilityLabel("강조색 직접 고르기")
+                .accessibilityAddTraits(isCustom ? .isSelected : [])
             }
-            .padding(.leading, -3)
+            .padding(.leading, -2)
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 16)
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(cardBackground)
+    }
+}
+
+/// 색 원 하나(고르면 흰 고리)
+private struct AccentDot: View {
+    let hex: UInt32
+    let size: CGFloat
+    let selected: Bool
+
+    var body: some View {
+        Circle()
+            .fill(Color(hex: hex))
+            .frame(width: size, height: size)
+            .padding(2)
+            .overlay(Circle().strokeBorder(.white, lineWidth: selected ? 2 : 0))
+            .contentShape(Circle())
+            .animation(Motion.ease, value: selected)
+    }
+}
+
+/// 강조색 직접 고르기 창: 추천 8색 · 색상 슬라이더 · 진하기 슬라이더 · 지금 색(#RRGGBB).
+/// 밝기는 검은 노치 위에서 잘 보이게 1로 둔다.
+private struct AccentPicker: View {
+    let onClose: () -> Void
+    @State private var hue: Double
+    @State private var saturation: Double
+
+    static let rainbow = AngularGradient(
+        colors: stride(from: 0.0, through: 1.0, by: 1.0 / 6).map { Color(hue: $0, saturation: 0.75, brightness: 1) },
+        center: .center
+    )
+
+    init(onClose: @escaping () -> Void) {
+        self.onClose = onClose
+        let hs = AccentColor.hueSaturation(of: AccentStore.shared.hex)
+        _hue = State(initialValue: hs.hue)
+        _saturation = State(initialValue: hs.saturation)
+    }
+
+    private var current: UInt32 { AccentStore.shared.hex }
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 4)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("강조색").font(.suit(15, .extrabold))
+                Spacer(minLength: 0)
+                Button(action: onClose) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(Theme.textLightGray)
+                        .frame(width: 26, height: 26)
+                        .background(Circle().fill(Theme.pill))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(PressableStyle())
+                .accessibilityLabel("강조색 창 닫기")
+            }
+            .frame(height: 26)
+
+            Text("추천")
+                .font(.suit(11, .bold))
+                .foregroundStyle(Color(hex: 0x76767C))
+            LazyVGrid(columns: columns, spacing: 6) {
+                ForEach(AccentChoice.allCases) { choice in
+                    Button { pick(choice.hex) } label: {
+                        AccentDot(hex: choice.hex, size: 30, selected: choice.hex == current)
+                    }
+                    .buttonStyle(PressableStyle())
+                    .accessibilityLabel(choice.name)
+                }
+            }
+            Spacer(minLength: 0)
+
+            HStack(spacing: 6) {
+                Text("직접 고르기")
+                    .font(.suit(11, .bold))
+                    .foregroundStyle(Color(hex: 0x76767C))
+                Spacer(minLength: 0)
+                Circle().fill(Color(hex: current)).frame(width: 10, height: 10)
+                Text(String(format: "#%06X", current))
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(Theme.textLightGray)
+            }
+            ColorSlider(
+                value: $hue,
+                track: LinearGradient(
+                    colors: stride(from: 0.0, through: 1.0, by: 1.0 / 6).map { Color(hue: $0, saturation: max(saturation, 0.35), brightness: 1) },
+                    startPoint: .leading, endPoint: .trailing
+                ),
+                thumb: Color(hex: current),
+                label: "색상"
+            ) { apply() }
+            ColorSlider(
+                value: $saturation,
+                track: LinearGradient(
+                    colors: [.white, Color(hue: hue, saturation: 1, brightness: 1)],
+                    startPoint: .leading, endPoint: .trailing
+                ),
+                thumb: Color(hex: current),
+                label: "진하기"
+            ) { apply() }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .fill(Color(hex: 0x1E1E21))
+                .topHighlight(RoundedRectangle(cornerRadius: 26, style: .continuous), opacity: 0.08)
+                .shadow(color: .black.opacity(0.85), radius: 22, y: 16)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .onExitCommand(perform: onClose)
+    }
+
+    private func pick(_ hex: UInt32) {
+        withAnimation(Motion.ease) {
+            AccentStore.shared.set(hex)
+            let hs = AccentColor.hueSaturation(of: hex)
+            hue = hs.hue
+            saturation = hs.saturation
+        }
+    }
+
+    private func apply() {
+        AccentStore.shared.set(AccentColor.hex(hue: hue, saturation: saturation))
+    }
+}
+
+/// 색 슬라이더(높이 24): 색 띠 위에서 끌거나 누르면 값(0~1)이 바뀐다. 손잡이는 지금 색.
+private struct ColorSlider: View {
+    @Binding var value: Double
+    let track: LinearGradient
+    let thumb: Color
+    let label: String
+    let onChange: () -> Void
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            let knob: CGFloat = 20
+            ZStack(alignment: .leading) {
+                Capsule().fill(track)
+                    .overlay(Capsule().strokeBorder(.white.opacity(0.08), lineWidth: 0.5))
+                Circle()
+                    .fill(thumb)
+                    .overlay(Circle().strokeBorder(.white, lineWidth: 2.5))
+                    .shadow(color: .black.opacity(0.5), radius: 3, y: 2)
+                    .frame(width: knob, height: knob)
+                    .offset(x: 2 + CGFloat(value) * (width - knob - 4))
+            }
+            .contentShape(Capsule())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { drag in
+                        let next = Double((drag.location.x - knob / 2 - 2) / (width - knob - 4))
+                        value = min(max(next, 0), 1)
+                        onChange()
+                    }
+            )
+        }
+        .frame(height: 24)
+        .accessibilityElement()
+        .accessibilityLabel(label)
+        .accessibilityValue("\(Int(value * 100))%")
+        .accessibilityAdjustableAction { direction in
+            value = min(max(value + (direction == .increment ? 0.05 : -0.05), 0), 1)
+            onChange()
+        }
     }
 }
 
