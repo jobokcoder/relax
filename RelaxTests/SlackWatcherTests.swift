@@ -83,3 +83,17 @@ final class NoticeSenderTests: XCTestCase {
         XCTAssertEqual(SlackWatcher.trimmedSender("의 새 메시지"), "의 새 메시지")
     }
 }
+
+final class NoticesHeightTests: XCTestCase {
+    /// 알림이 적으면 기존 높이(256), 많아지면 줄 수만큼 늘고 400에서 멈춘다(그 뒤로는 스크롤).
+    func testHeightGrowsWithRowsAndStopsAtMax() {
+        XCTAssertEqual(NotchViewModel.noticesPanelHeight(count: 0), 256)
+        XCTAssertEqual(NotchViewModel.noticesPanelHeight(count: 4), 256)
+        // 4줄(7~8개): 46+16+24+30+8 + 4×46+3×8 + 4 = 336
+        XCTAssertEqual(NotchViewModel.noticesPanelHeight(count: 7), 336)
+        XCTAssertEqual(NotchViewModel.noticesPanelHeight(count: 8), 336)
+        XCTAssertEqual(NotchViewModel.noticesPanelHeight(count: 10), 390)
+        XCTAssertEqual(NotchViewModel.noticesPanelHeight(count: 12), 400)
+        XCTAssertEqual(NotchViewModel.noticesPanelHeight(count: 50), 400)
+    }
+}

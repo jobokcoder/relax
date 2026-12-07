@@ -22,8 +22,8 @@ enum NotchTab: String, CaseIterable, Identifiable {
     var panelHeight: CGFloat {
         switch self {
         case .home, .shelf, .memo: 256
-        // 알림은 목록이라 세로로 길게(사용자 요청 2026-12-07): 한눈에 10개 남짓
-        case .notices: 400
+        // 알림의 가장 작은 높이(목록이 짧을 때). 길어지면 400까지 늘고 그 뒤로는 스크롤(NotchViewModel.noticesPanelHeight).
+        case .notices: 256
         case .timer: 254
         }
     }
@@ -74,6 +74,7 @@ final class NotchViewModel: ObservableObject {
     private var musicObserver: AnyCancellable?
     private var slackObserver: AnyCancellable?
     private var settingsObserver: AnyCancellable?
+    private var noticeObserver: AnyCancellable?
     /// 가상 노치에서 마우스가 올라와 6 → 32 로 커진 상태
     @Published private(set) var isPeeking = false
     @Published var tab: NotchTab {
@@ -113,6 +114,15 @@ final class NotchViewModel: ObservableObject {
             .removeDuplicates()
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.refreshActivity() }
+        noticeObserver = slack.$history
+            .map(\.count)
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] count in
+                guard let self else { return }
+                // 알림 탭이 열려 있으면 높이가 스프링으로 따라 움직인다.
+                withAnimation(self.isExpanded && self.tab == .notices ? Motion.expand : nil) { self.noticeCount = count }
+            }
         // 설정에서 알림 종류 스위치를 바꾸면 접힌 노치에 바로 반영한다.
         settingsObserver = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
             .receive(on: RunLoop.main)
@@ -182,7 +192,22 @@ final class NotchViewModel: ObservableObject {
         if settingsPage != nil { return Self.settingsPanelHeight }
         if tab == .home && showingCalendar { return Self.calendarPanelHeight }
         if tab == .memo { return memoPanelHeight }
+        if tab == .notices { return Self.noticesPanelHeight(count: noticeCount) }
         return tab == .timer && timer.isDone ? 232 : tab.panelHeight
+    }
+
+    /// 알림 탭 목록 개수(알림이 오고 지워질 때 패널 높이를 다시 잰다)
+    @Published private(set) var noticeCount = 0
+    /// 알림 탭 최대 높이(사용자가 정함 2026-12-07). 그 뒤로는 목록이 스크롤된다.
+    static let noticesMaxPanelHeight: CGFloat = 400
+
+    /// 알림 개수에 맞춘 높이: 줄 수(2칸) × 46 + 줄 사이 8, 최소 256 · 최대 400.
+    /// 윗줄 46 + 아래 여백 16 + 카드 안쪽 위아래 24 + 머리 30 + 머리 아래 8 + 목록 아래 여유 4
+    nonisolated static func noticesPanelHeight(count: Int) -> CGFloat {
+        let rows = CGFloat((count + 1) / 2)
+        let list = rows > 0 ? rows * 46 + (rows - 1) * 8 : 0
+        let needed = Metrics.topRowHeight + Metrics.inset + 24 + 30 + 8 + list + 4
+        return min(noticesMaxPanelHeight, max(NotchTab.notices.panelHeight, needed.rounded()))
     }
 
     /// 메모 쓰기 영역의 글 높이. 길어지면 패널이 아래로 같이 늘어난다.
