@@ -56,3 +56,30 @@ final class SlackWatcherTests: XCTestCase {
         }
     }
 }
+
+final class NoticeHistoryTests: XCTestCase {
+    private func message(_ id: Int64) -> SlackMessage {
+        SlackMessage(id: id, sender: "보낸이\(id)", text: "내용", date: Date())
+    }
+
+    /// 새 알림(오래된 것부터 옴)은 위로, 같은 번호는 한 번만, 최대 50개.
+    func testMergeNewestFirstWithoutDuplicates() {
+        var history = SlackWatcher.merged(history: [], adding: [message(1), message(2)])
+        XCTAssertEqual(history.map(\.id), [2, 1])
+        history = SlackWatcher.merged(history: history, adding: [message(2), message(3)])
+        XCTAssertEqual(history.map(\.id), [3, 2, 1])
+        history = SlackWatcher.merged(history: history, adding: (4...60).map { message($0) })
+        XCTAssertEqual(history.count, SlackWatcher.historyLimit)
+        XCTAssertEqual(history.first?.id, 60)
+    }
+}
+
+final class NoticeSenderTests: XCTestCase {
+    func testTrimSlackTitleSuffix() {
+        XCTAssertEqual(SlackWatcher.trimmedSender("탁유원 님의 새 메시지"), "탁유원")
+        XCTAssertEqual(SlackWatcher.trimmedSender("#proj-alpha의 새 메시지"), "#proj-alpha")
+        XCTAssertEqual(SlackWatcher.trimmedSender("team-개발의 새 메시지"), "team-개발")
+        XCTAssertEqual(SlackWatcher.trimmedSender("김철수"), "김철수")
+        XCTAssertEqual(SlackWatcher.trimmedSender("의 새 메시지"), "의 새 메시지")
+    }
+}

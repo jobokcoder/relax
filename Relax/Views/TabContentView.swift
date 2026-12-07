@@ -7,6 +7,7 @@ struct TabContentView: View {
     let shelf: ShelfStore
     let calendar: CalendarStore
     let music: NowPlayingService
+    var slack: SlackWatcher? = nil
     var onOpenCalendar: () -> Void = {}
     var onMemoTextHeight: (CGFloat) -> Void = { _ in }
 
@@ -20,6 +21,8 @@ struct TabContentView: View {
             MemoTabView(store: shelf, onTextHeight: onMemoTextHeight)
         case .timer:
             TimerTabView(engine: timer)
+        case .notices:
+            if let slack { NoticesTabView(watcher: slack) }
         }
     }
 }

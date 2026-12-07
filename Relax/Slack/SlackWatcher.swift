@@ -41,6 +41,13 @@ final class SlackWatcher: ObservableObject {
     @Published private(set) var access: Access = .unknown
     /// 지금 접힌 노치에 보여 줄 메시지(5초 동안)
     @Published private(set) var showing: SlackMessage?
+    /// 알림 탭 목록(새것이 위). 알림 내용은 민감할 수 있어 메모리에만 둔다.
+    /// 앱을 켤 때 최근 24시간 알림을 채우고, 그 뒤 오는 알림을 위에 쌓는다.
+    @Published private(set) var history: [SlackMessage] = []
+
+    /// 알림 탭에 남기는 개수 · 앱을 켤 때 가져오는 기간
+    nonisolated static let historyLimit = 50
+    nonisolated static let historyWindow: TimeInterval = 24 * 60 * 60
 
     private var lastRecordID: Int64?
     private var pollTimer: Timer?
@@ -78,7 +85,8 @@ final class SlackWatcher: ObservableObject {
             if access != .granted { access = .granted }
             let isFirst = lastRecordID == nil
             lastRecordID = max(lastRecordID ?? 0, maxID)
-            // 앱을 켜기 전에 온 알림은 보여 주지 않는다.
+            history = Self.merged(history: history, adding: messages)
+            // 앱을 켜기 전에 온 알림은 접힌 노치에 띄우지 않는다(목록에만 넣는다).
             if !isFirst, let newest = messages.last { show(newest) }
         }
         writeDebugStatus()
@@ -103,6 +111,29 @@ final class SlackWatcher: ObservableObject {
         if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
             NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
         }
+    }
+
+    /// 새 알림(오래된 것부터)을 목록 위에 쌓는다. 같은 번호는 한 번만, 최대 50개.
+    nonisolated static func merged(history: [SlackMessage], adding messages: [SlackMessage]) -> [SlackMessage] {
+        let known = Set(history.map(\.id))
+        let fresh = messages.filter { !known.contains($0.id) }.reversed()
+        return Array((fresh + history).prefix(historyLimit))
+    }
+
+    /// 알림 탭에서 누른 알림: Slack 은 그 대화로, 다른 앱은 그 앱을 연다.
+    func open(_ message: SlackMessage) {
+        if let link = message.deepLink, NSWorkspace.shared.open(link) { return }
+        if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: message.bundleID) {
+            NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+        }
+    }
+
+    func removeFromHistory(_ message: SlackMessage) {
+        history.removeAll { $0.id == message.id }
+    }
+
+    func clearHistory() {
+        history.removeAll()
     }
 
     /// 시스템 설정의 '전체 디스크 접근 권한' 화면을 연다(7단계 설정 · 첫 실행 화면에서도 씀).
@@ -153,15 +184,18 @@ final class SlackWatcher: ObservableObject {
 
         var maxID = after ?? 0
         var messages: [SlackMessage] = []
+        let recentSince = Date().addingTimeInterval(-historyWindow)
         while true {
             let step = sqlite3_step(statement)
             if step == SQLITE_DONE { break }
             guard step == SQLITE_ROW else { return after == nil ? .denied : .records(maxID: maxID, messages: messages) }
             let id = sqlite3_column_int64(statement, 0)
             maxID = max(maxID, id)
-            guard after != nil, let blob = sqlite3_column_blob(statement, 1) else { continue }
-            let data = Data(bytes: blob, count: Int(sqlite3_column_bytes(statement, 1)))
             let date = Date(timeIntervalSinceReferenceDate: sqlite3_column_double(statement, 2))
+            // 처음 읽을 때는 알림 탭에 채울 최근 24시간 것만 읽는다.
+            if after == nil, date < recentSince { continue }
+            guard let blob = sqlite3_column_blob(statement, 1) else { continue }
+            let data = Data(bytes: blob, count: Int(sqlite3_column_bytes(statement, 1)))
             let bundleID = sqlite3_column_text(statement, 3).map { String(cString: $0) } ?? slackBundleID
             if let message = parse(id: id, data: data, date: date, bundleID: bundleID) { messages.append(message) }
         }
@@ -177,6 +211,15 @@ final class SlackWatcher: ObservableObject {
         return .records(maxID: maxID, messages: messages)
     }
 
+    /// Slack 제목의 꼬리말을 뗀다: "탁유원 님의 새 메시지" → "탁유원", "#채널의 새 메시지" → "#채널"
+    nonisolated static func trimmedSender(_ text: String) -> String {
+        for suffix in [" 님의 새 메시지", "님의 새 메시지", "의 새 메시지"] where text.hasSuffix(suffix) {
+            let head = String(text.dropLast(suffix.count)).trimmingCharacters(in: .whitespaces)
+            if !head.isEmpty { return head }
+        }
+        return text
+    }
+
     /// 알림 내용(plist): req.titl 제목, req.subt 부제목, req.body 본문
     nonisolated static func parse(id: Int64, data: Data, date: Date, bundleID: String = slackBundleID) -> SlackMessage? {
         guard let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
@@ -186,7 +229,7 @@ final class SlackWatcher: ObservableObject {
         let body = (request["body"] as? String) ?? ""
         let bodyFirstLine = body.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
         let isSlack = bundleID == slackBundleID
-        let sender: String
+        var sender: String
         let firstLine: String
         if isSlack {
             // Slack 채널 알림은 제목이 채널, 부제목이 보낸 사람인 경우가 있다.
@@ -197,6 +240,7 @@ final class SlackWatcher: ObservableObject {
             sender = title.isEmpty ? subtitle : title
             firstLine = (!title.isEmpty && !subtitle.isEmpty) ? subtitle : bodyFirstLine
         }
+        sender = trimmedSender(sender)
         guard !sender.isEmpty || !firstLine.isEmpty else { return nil }
         // req.iden 은 "팀|채널|…" 모양이다. 채널(C · D · G 로 시작)이 있으면 바로가기를 만든다.
         let parts = ((request["iden"] as? String) ?? "").split(separator: "|").map(String.init)
