@@ -21,7 +21,9 @@ enum NotchTab: String, CaseIterable, Identifiable {
     /// 탭별 펼친 패널 높이 (개발 지시문 2-3)
     var panelHeight: CGFloat {
         switch self {
-        case .home, .shelf, .memo, .notices: 256
+        case .home, .shelf, .memo: 256
+        // 알림은 목록이라 세로로 길게(사용자 요청 2026-12-07): 한눈에 10개 남짓
+        case .notices: 400
         case .timer: 254
         }
     }
