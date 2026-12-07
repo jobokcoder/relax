@@ -8,6 +8,9 @@ enum NotchTab: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    /// 왼쪽 탭 스위치에 보이는 탭. 알림은 카메라에 가려지지 않게 오른쪽 종 버튼으로 연다.
+    static let switcherTabs: [NotchTab] = [.home, .shelf, .memo, .timer]
+
     var title: String {
         switch self {
         case .home: "홈"

@@ -35,6 +35,7 @@ struct ExpandedPanelView: View {
             HStack {
                 TabSwitcher(selection: model.tab) { model.select($0) }
                 Spacer(minLength: 0)
+                NoticesButton(selected: model.tab == .notices) { model.select(.notices) }
                 SettingsButton { model.openSettings() }
             }
             .padding(.horizontal, 4)
@@ -64,7 +65,7 @@ struct TabSwitcher: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(NotchTab.allCases) { tab in
+            ForEach(NotchTab.switcherTabs) { tab in
                 let selected = tab == selection
                 Button { onSelect(tab) } label: {
                     Text(tab.title)
@@ -91,6 +92,27 @@ struct TabSwitcher: View {
         }
         .padding(3)
         .background(Capsule().fill(Theme.card))
+    }
+}
+
+/// 알림 원형 버튼(종). 알림 탭이 열려 있으면 보라 원에 검정 종.
+struct NoticesButton: View {
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "bell.fill")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(selected ? Color.black : Theme.textLightGray)
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(selected ? Theme.slack : Theme.card))
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressableStyle())
+        .animation(Motion.ease, value: selected)
+        .accessibilityLabel("알림")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
