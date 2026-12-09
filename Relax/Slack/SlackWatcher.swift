@@ -115,6 +115,11 @@ final class SlackWatcher: ObservableObject {
     }
 
     /// 새 알림(오래된 것부터)을 목록 위에 쌓는다. 같은 번호는 한 번만, 최대 50개.
+    /// 알림 기록의 소문자 번들 ID 를 고른 앱 목록의 원래 표기로 되돌린다(아이콘 · 이름 · 색을 찾을 때 쓴다).
+    nonisolated static func canonicalBundleID(_ raw: String, apps: [String]) -> String {
+        apps.first { $0.caseInsensitiveCompare(raw) == .orderedSame } ?? raw
+    }
+
     /// since 를 주면 그보다 오래된 알림은 뺀다(남기는 기간).
     nonisolated static func merged(history: [SlackMessage], adding messages: [SlackMessage], since: Date? = nil) -> [SlackMessage] {
         let known = Set(history.map(\.id))
@@ -177,7 +182,7 @@ final class SlackWatcher: ObservableObject {
         let sql = """
             SELECT r.rec_id, r.data, r.delivered_date, a.identifier
             FROM record r JOIN app a ON a.app_id = r.app_id
-            WHERE a.identifier IN (\(placeholders)) AND r.rec_id > ?
+            WHERE lower(a.identifier) IN (\(placeholders)) AND r.rec_id > ?
             ORDER BY r.rec_id
             """
         var statement: OpaquePointer?
@@ -188,7 +193,8 @@ final class SlackWatcher: ObservableObject {
         defer { sqlite3_finalize(statement) }
         let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
         for (index, app) in apps.enumerated() {
-            sqlite3_bind_text(statement, Int32(index + 1), app, -1, transient)
+            // 알림 기록에는 번들 ID 가 소문자로 들어 있다(com.kakao.kakaotalkmac).
+            sqlite3_bind_text(statement, Int32(index + 1), app.lowercased(), -1, transient)
         }
         sqlite3_bind_int64(statement, Int32(apps.count + 1), after ?? 0)
 
@@ -206,7 +212,8 @@ final class SlackWatcher: ObservableObject {
             if after == nil, date < recentSince { continue }
             guard let blob = sqlite3_column_blob(statement, 1) else { continue }
             let data = Data(bytes: blob, count: Int(sqlite3_column_bytes(statement, 1)))
-            let bundleID = sqlite3_column_text(statement, 3).map { String(cString: $0) } ?? slackBundleID
+            let raw = sqlite3_column_text(statement, 3).map { String(cString: $0) } ?? slackBundleID
+            let bundleID = canonicalBundleID(raw, apps: apps)
             if let message = parse(id: id, data: data, date: date, bundleID: bundleID) { messages.append(message) }
         }
         // 처음 읽을 때는 고른 앱 알림이 없어도 전체에서 가장 큰 번호를 기억해 둔다.
@@ -271,7 +278,7 @@ final class SlackWatcher: ObservableObject {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         if let showing { lastShownDebug = "\(showing.sender) · \(showing.text)" }
         let text = "access=\(access) lastRecordID=\(lastRecordID.map(String.init) ?? "nil") showing=\(showing?.sender ?? "-") lastShown=\(lastShownDebug)\n"
-            + Self.debugLatestSlackRecord()
+            + Self.debugLatestSlackRecord() + Self.debugAppSummary()
         try? text.write(to: folder.appendingPathComponent("slack-status.txt"), atomically: true, encoding: .utf8)
         #endif
     }
@@ -295,6 +302,38 @@ final class SlackWatcher: ObservableObject {
         let request = plist?["req"] as? [String: Any] ?? [:]
         let pairs = request.map { "\($0.key)=\(String(describing: $0.value).prefix(40))" }.sorted().joined(separator: " | ")
         return "latest rec=\(sqlite3_column_int64(statement, 0)) top=\(plist?.keys.sorted() ?? []) req: \(pairs)\n"
+    }
+
+    /// 화면 확인용: 알림 기록에 있는 앱별 개수 · 마지막 번호 · 마지막 시각과, 카카오톡 마지막 알림의 키(내용은 길이만)
+    nonisolated static func debugAppSummary() -> String {
+        var db: OpaquePointer?
+        guard sqlite3_open_v2(databaseURL.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, let db else { return "" }
+        defer { sqlite3_close(db) }
+        var lines = ["apps:"]
+        var statement: OpaquePointer?
+        let sql = "SELECT a.identifier, count(r.rec_id), max(r.rec_id), max(r.delivered_date) FROM app a LEFT JOIN record r ON r.app_id = a.app_id GROUP BY a.app_id ORDER BY (a.identifier LIKE '%kakao%' OR a.identifier LIKE '%tinyspeck%') DESC, 3 DESC LIMIT 12"
+        if sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK {
+            while sqlite3_step(statement) == SQLITE_ROW {
+                let id = sqlite3_column_text(statement, 0).map { String(cString: $0) } ?? "?"
+                let date = Date(timeIntervalSinceReferenceDate: sqlite3_column_double(statement, 3))
+                lines.append("  \(id) n=\(sqlite3_column_int(statement, 1)) max=\(sqlite3_column_int64(statement, 2)) last=\(date)")
+            }
+        }
+        sqlite3_finalize(statement)
+        statement = nil
+        let kakao = "SELECT r.rec_id, r.data FROM record r JOIN app a ON a.app_id = r.app_id WHERE a.identifier LIKE '%kakao%' ORDER BY r.rec_id DESC LIMIT 3"
+        if sqlite3_prepare_v2(db, kakao, -1, &statement, nil) == SQLITE_OK {
+            while sqlite3_step(statement) == SQLITE_ROW, let blob = sqlite3_column_blob(statement, 1) {
+                let data = Data(bytes: blob, count: Int(sqlite3_column_bytes(statement, 1)))
+                let plist = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any]
+                let request = plist?["req"] as? [String: Any] ?? [:]
+                let shape = request.map { "\($0.key)=\(type(of: $0.value))(\(String(describing: $0.value).count))" }.sorted().joined(separator: " ")
+                let parsed = parse(id: 0, data: data, date: Date(), bundleID: "com.kakao.KakaoTalkMac") != nil
+                lines.append("kakao rec=\(sqlite3_column_int64(statement, 0)) parsed=\(parsed) top=\(plist?.keys.sorted() ?? []) req: \(shape)")
+            }
+        }
+        sqlite3_finalize(statement)
+        return lines.joined(separator: "\n") + "\n"
     }
 
     func debugShow(_ message: SlackMessage) { show(message) }

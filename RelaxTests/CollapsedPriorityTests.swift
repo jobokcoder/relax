@@ -327,8 +327,9 @@ final class ShelfStoreTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try "hello".write(to: source, atomically: true, encoding: .utf8)
 
+        // 사용자 설정(이동)과 무관하게 복사로 시험한다.
         let store = ShelfStore(root: root)
-        let added = await store.add([source])
+        let added = await store.add([source], mode: .copy)
         XCTAssertEqual(added, 1)
         let file = try XCTUnwrap(store.files.first)
         XCTAssertEqual(file.name, "원본.txt")

@@ -85,6 +85,14 @@ final class NoticeHistoryTests: XCTestCase {
 }
 
 final class NoticeSenderTests: XCTestCase {
+    /// 알림 기록은 번들 ID 를 소문자로 둔다(카카오톡 알림이 빠지던 원인). 원래 표기로 되돌린다.
+    func testCanonicalBundleIDIgnoresCase() {
+        let apps = NoticeApp.known.map(\.bundleID)
+        XCTAssertEqual(SlackWatcher.canonicalBundleID("com.kakao.kakaotalkmac", apps: apps), "com.kakao.KakaoTalkMac")
+        XCTAssertEqual(SlackWatcher.canonicalBundleID("com.apple.mobilesms", apps: apps), "com.apple.MobileSMS")
+        XCTAssertEqual(SlackWatcher.canonicalBundleID("com.example.other", apps: apps), "com.example.other")
+    }
+
     func testTrimSlackTitleSuffix() {
         XCTAssertEqual(SlackWatcher.trimmedSender("탁유원 님의 새 메시지"), "탁유원")
         XCTAssertEqual(SlackWatcher.trimmedSender("#proj-alpha의 새 메시지"), "#proj-alpha")
