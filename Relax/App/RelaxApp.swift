@@ -17,8 +17,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var notchManager: NotchManager?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // 보관함 · 설정을 읽기 전에 예전 식별자의 데이터를 옮긴다.
-        LegacyMigration.runIfNeeded()
         FontRegistry.registerBundledFonts()
         NSApp.setActivationPolicy(.accessory)
 
