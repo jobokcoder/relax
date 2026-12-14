@@ -13,7 +13,7 @@ struct SettingsPanelView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SettingsTopRow(title: "설정", backLabel: "탭으로 돌아가기", onBack: onBack) {
+            SettingsTopRow(title: L("설정"), backLabel: L("탭으로 돌아가기"), onBack: onBack) {
                 MorePill(action: onOpenMore)
             }
             HStack(alignment: .top, spacing: Metrics.cardGap) {
@@ -176,7 +176,7 @@ private struct NoticeSwitchCard: View {
     @AppStorage(CollapsedNoticeSetting.music.storageKey) private var music = true
 
     var body: some View {
-        SettingsCard(title: "접힌 노치 알림") {
+        SettingsCard(title: L("접힌 노치 알림")) {
             row(.eventSoon, color: Theme.clipboard, isOn: $eventSoon)
             row(.timer, color: Theme.accent, isOn: $timer)
             row(.notices, color: Theme.slack, isOn: $notices)
@@ -198,7 +198,7 @@ private struct NoticeSwitchCard: View {
         }
         .buttonStyle(PressableStyle())
         .accessibilityLabel(kind.title)
-        .accessibilityValue(isOn.wrappedValue ? "켬" : "끔")
+        .accessibilityValue(isOn.wrappedValue ? L("켬") : L("끔"))
         .accessibilityAddTraits(.isToggle)
     }
 }
@@ -213,20 +213,20 @@ private struct ConnectionCard: View {
     @Namespace private var shelfSpace
 
     var body: some View {
-        SettingsCard(title: "연결") {
-            row(symbol: "bubble.left.fill", color: Theme.slack, title: "메신저 알림") {
+        SettingsCard(title: L("연결")) {
+            row(symbol: "bubble.left.fill", color: Theme.slack, title: L("메신저 알림")) {
                 if slack.access == .granted {
                     GrantedLabel()
                 } else {
-                    ActionPill(title: "허용하러 가기", fill: Theme.slack) { slack.openFullDiskAccessSettings() }
+                    ActionPill(title: L("허용하러 가기"), fill: Theme.slack) { slack.openFullDiskAccessSettings() }
                         .accessibilityHint("시스템 설정의 전체 디스크 접근 권한 화면을 엶")
                 }
             }
-            row(symbol: "calendar", color: Theme.clipboard, title: "캘린더") {
+            row(symbol: "calendar", color: Theme.clipboard, title: L("캘린더")) {
                 if calendar.access == .granted {
                     GrantedLabel()
                 } else {
-                    ActionPill(title: calendar.access == .notDetermined ? "허용하기" : "허용하러 가기", fill: Theme.clipboard) {
+                    ActionPill(title: calendar.access == .notDetermined ? L("허용하기") : L("허용하러 가기"), fill: Theme.clipboard) {
                         calendar.openPrivacySettings()
                     }
                 }
@@ -254,7 +254,7 @@ private struct ConnectionCard: View {
             .accessibilityLabel("알림 받을 앱 고르기, \(NoticeAppGroup.enabledCount)개 켜짐")
             .id(appsRaw)
             // 보관함에 넣을 때 복사할지 이동할지
-            row(symbol: "tray.full.fill", color: Theme.file, title: "보관함") {
+            row(symbol: "tray.full.fill", color: Theme.file, title: L("보관함")) {
                 HStack(spacing: 0) {
                     ForEach(ShelfAddMode.allCases) { mode in
                         shelfOption(mode)
@@ -290,7 +290,7 @@ private struct ConnectionCard: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(PressableStyle())
-        .accessibilityLabel(mode == .copy ? "복사, 원본을 남김" : "이동, 원본을 옮김")
+        .accessibilityLabel(mode == .copy ? L("복사, 원본을 남김") : L("이동, 원본을 옮김"))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -304,6 +304,8 @@ private struct ConnectionCard: View {
             Text(title)
                 .font(.suit(14, .bold))
                 .lineLimit(1)
+                // 영어 제목이 길면 조금 줄인다(한국어는 그대로 들어간다).
+                .minimumScaleFactor(0.75)
                 .frame(maxWidth: .infinity, alignment: .leading)
             trailing()
         }
@@ -507,7 +509,7 @@ private struct AccentPicker: View {
                     startPoint: .leading, endPoint: .trailing
                 ),
                 thumb: Color(hex: current),
-                label: "색상"
+                label: L("색상")
             ) { apply() }
             ColorSlider(
                 value: $saturation,
@@ -516,7 +518,7 @@ private struct AccentPicker: View {
                     startPoint: .leading, endPoint: .trailing
                 ),
                 thumb: Color(hex: current),
-                label: "진하기"
+                label: L("진하기")
             ) { apply() }
         }
         .padding(14)
@@ -614,7 +616,7 @@ private struct LoginItemRow: View {
         }
         .buttonStyle(PressableStyle())
         .accessibilityLabel("로그인 시 자동 실행")
-        .accessibilityValue(enabled ? "켬" : "끔")
+        .accessibilityValue(enabled ? L("켬") : L("끔"))
         .accessibilityAddTraits(.isToggle)
         .onAppear { enabled = LoginItem.isEnabled }
     }
@@ -631,8 +633,8 @@ private struct ExternalNotchCard: View {
                 .font(.suit(15, .extrabold))
                 .padding(.leading, 8)
             HStack(spacing: 0) {
-                option(.virtual, "가상 노치")
-                option(.hidden, "숨김")
+                option(.virtual, L("가상 노치"))
+                option(.hidden, L("숨김"))
             }
             .padding(3)
             .background(Capsule().fill(Color(hex: 0x0C0C0D)))
@@ -677,7 +679,7 @@ struct RelaxSwitch: View {
             Capsule()
                 .fill(isOn ? Theme.accent : Theme.switchOff)
                 .shadow(color: isOn ? Theme.accent.opacity(0.55) : .clear, radius: 9, y: 6)
-            Text(isOn ? "켬" : "끔")
+            Text(isOn ? L("켬") : L("끔"))
                 .font(.suit(11, .extrabold))
                 .foregroundStyle(isOn ? .black : Theme.textGray)
                 .padding(isOn ? .leading : .trailing, isOn ? 11 : 10)

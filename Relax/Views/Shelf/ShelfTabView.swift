@@ -91,9 +91,9 @@ private struct FilesCard: View {
     @ObservedObject var store: ShelfStore
 
     var body: some View {
-        ShelfCard(title: "임시 보관", symbol: "doc.fill", color: Theme.file) {
+        ShelfCard(title: L("임시 보관"), symbol: "doc.fill", color: Theme.file) {
             if store.files.isEmpty {
-                EmptyLine(text: "파일을 노치로 끌어 오세요")
+                EmptyLine(text: L("파일을 노치로 끌어 오세요"))
             }
             ForEach(store.files.prefix(3)) { file in
                 FileRow(file: file, store: store)
@@ -122,7 +122,7 @@ private struct FileRow: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            RemoveButton(label: "\(file.name) 보관함에서 빼기") { store.remove(file) }
+            RemoveButton(label: L("\(file.name) 보관함에서 빼기")) { store.remove(file) }
         }
         .background(DragOutAnchor(anchor: anchor))
         // 두 번 누르면 기본 앱으로 연다.
@@ -137,7 +137,7 @@ private struct FileRow: View {
             Button("Finder에서 보기") { store.revealInFinder(file) }
             Button("보관함에서 빼기", role: .destructive) { store.remove(file) }
         }
-        .help(ShelfAddMode.saved == .move ? "두 번 누르면 열고, 밖으로 끌면 옮겨져요" : "두 번 누르면 열고, 밖으로 끌면 꺼내요")
+        .help(ShelfAddMode.saved == .move ? L("두 번 누르면 열고, 밖으로 끌면 옮겨져요") : L("두 번 누르면 열고, 밖으로 끌면 꺼내요"))
         .accessibilityLabel("파일 \(file.name)")
     }
 
@@ -164,9 +164,9 @@ private struct ClipsCard: View {
     @ObservedObject var store: ShelfStore
 
     var body: some View {
-        ShelfCard(title: "복사 기록", symbol: "list.clipboard.fill", color: Theme.clipboard) {
+        ShelfCard(title: L("복사 기록"), symbol: "list.clipboard.fill", color: Theme.clipboard) {
             if store.clips.isEmpty {
-                EmptyLine(text: "복사하면 여기에 쌓여요")
+                EmptyLine(text: L("복사하면 여기에 쌓여요"))
             }
             ForEach(store.clips) { clip in
                 let done = store.recopiedID == clip.id
@@ -175,7 +175,7 @@ private struct ClipsCard: View {
                     Button { store.recopy(clip) } label: {
                         HStack(spacing: 10) {
                             ClipLeading(clip: clip, done: done)
-                            Text(done ? "다시 복사했어요" : clip.title)
+                            Text(done ? L("다시 복사했어요") : clip.title)
                                 .font(.suit(14, .semibold))
                                 .foregroundStyle(done ? Color.black : Theme.textWhite)
                                 .lineLimit(1)
@@ -193,7 +193,7 @@ private struct ClipsCard: View {
                             .frame(width: 22, height: 22)
                             .transition(.scale.combined(with: .opacity))
                     } else {
-                        RemoveButton(label: "\(clip.title) 기록에서 지우기") { store.removeClip(clip) }
+                        RemoveButton(label: L("\(clip.title) 기록에서 지우기")) { store.removeClip(clip) }
                             .transition(.scale.combined(with: .opacity))
                     }
                 }

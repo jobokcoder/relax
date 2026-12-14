@@ -80,12 +80,15 @@ struct EmptyCard: View {
 struct RiseIn: ViewModifier {
     let index: Int
     @State private var shown = false
+    /// 화면 확인용 그림(ImageRenderer)은 onAppear 가 돌지 않아서 처음부터 보이게 한다.
+    nonisolated(unsafe) static var instant = false
 
     func body(content: Content) -> some View {
-        content
-            .opacity(shown ? 1 : 0)
-            .offset(y: shown ? 0 : 16)
-            .scaleEffect(shown ? 1 : 0.96)
+        let visible = shown || Self.instant
+        return content
+            .opacity(visible ? 1 : 0)
+            .offset(y: visible ? 0 : 16)
+            .scaleEffect(visible ? 1 : 0.96)
             .onAppear {
                 guard !Motion.reduceMotion else {
                     withAnimation(.easeOut(duration: 0.2)) { shown = true }

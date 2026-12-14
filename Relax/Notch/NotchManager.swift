@@ -217,6 +217,10 @@ final class NotchManager {
             let target: NotchViewModel.SettingsPage = page == "apps" ? .apps : page == "more" ? .more : .main
             controllers.forEach { $0.model.expand(); $0.model.openSettings(target) }
         }
+        // `-RelaxDebugSnapshot <폴더>`: 화면이 꺼져 있어도 패널을 그림으로 저장하고 끝낸다(번역 확인용).
+        if let folder = UserDefaults.standard.string(forKey: "RelaxDebugSnapshot"), let model = controllers.first?.model {
+            Task { await DebugSnapshots.run(model: model, slack: slack, to: URL(fileURLWithPath: folder)) }
+        }
         // `-RelaxDebugCalendar YES`: 달력 화면으로 시작
         if UserDefaults.standard.bool(forKey: "RelaxDebugCalendar") {
             controllers.forEach { $0.model.expand(); $0.model.openCalendar() }

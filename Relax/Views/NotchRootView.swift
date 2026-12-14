@@ -4,6 +4,8 @@ import SwiftUI
 struct NotchRootView: View {
     @ObservedObject var model: NotchViewModel
     @ObservedObject var timer: TimerEngine
+    /// 언어를 바꾸면 화면 전체를 새로 그린다(루트 locale + id).
+    @AppStorage(AppLanguage.storageKey) private var language: AppLanguage = .system
 
     init(model: NotchViewModel) {
         self.model = model
@@ -54,6 +56,8 @@ struct NotchRootView: View {
         }
         .frame(width: Metrics.windowWidth, height: Metrics.windowHeight, alignment: .top)
         .environment(\.colorScheme, .dark)
+        .environment(\.locale, AppLanguage.locale)
+        .id(language)
     }
 
     private var activityKey: String {

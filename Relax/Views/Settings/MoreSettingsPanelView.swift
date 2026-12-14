@@ -1,19 +1,25 @@
 import SwiftUI
 
-/// 설정 › 더 보기 (높이 300). 카드 3장: 노치 열기(여는 방식 · 단축키) · 알림 탭(보이는 시간 · 남기는 기간) · 날씨와 앱 정보.
+/// 설정 › 더 보기 (높이 332). 카드 3장: 노치 열기(여는 방식 · 단축키) · 알림 탭(보이는 시간 · 남기는 기간) · 날씨와 언어. 버전은 윗줄 오른쪽.
 struct MoreSettingsPanelView: View {
     @ObservedObject var slack: SlackWatcher
     let onBack: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
-            SettingsTopRow(title: "더 보기", backLabel: "설정으로 돌아가기", onBack: onBack)
+            SettingsTopRow(title: L("더 보기"), backLabel: L("설정으로 돌아가기"), onBack: onBack) {
+                Text("Relax \(AppInfo.version)")
+                    .font(.suit(12, .semibold))
+                    .foregroundStyle(Theme.textGray)
+                    .padding(.trailing, 10)
+                    .accessibilityLabel("버전 \(AppInfo.version)")
+            }
             HStack(alignment: .top, spacing: Metrics.cardGap) {
                 OpenCard()
                     .modifier(RiseIn(index: 0))
                 NoticesCard()
                     .modifier(RiseIn(index: 1))
-                WeatherAndInfoCard()
+                WeatherAndLanguageCard()
                     .modifier(RiseIn(index: 2))
             }
         }
@@ -31,19 +37,19 @@ private struct OpenCard: View {
     @ObservedObject private var hotKey = HotKeyCenter.shared
 
     var body: some View {
-        SettingsCard(title: "노치 열기", spacing: 0) {
-            SectionLabel("여는 방식")
+        SettingsCard(title: L("노치 열기"), spacing: 0) {
+            SectionLabel(L("여는 방식"))
             SegmentPicker(options: NotchOpenMode.allCases, selection: $mode, height: 50, padding: 4, selectedFill: Theme.accent) { option, selected in
                 Image(systemName: option.symbol)
                     .font(.system(size: 18, weight: .bold))
                     .foregroundStyle(selected ? .black : Theme.textGray)
-            } spoken: { "\($0.title) 열기, \($0.caption)" }
+            } spoken: { L("\($0.title) 열기, \($0.caption)") }
             Caption(mode.caption)
                 .id(mode)
                 .transition(.opacity)
                 .animation(Motion.ease, value: mode)
 
-            SectionLabel("열고 닫는 단축키").padding(.top, 10)
+            SectionLabel(L("열고 닫는 단축키")).padding(.top, 10)
             SegmentPicker(options: NotchShortcut.allCases, selection: $shortcut) { option, selected in
                 Text(option.title)
                     .font(.suit(12, .bold))
@@ -52,9 +58,9 @@ private struct OpenCard: View {
                     .foregroundStyle(selected ? Theme.textWhite : Theme.textGray)
             } spoken: { $0.spokenTitle }
             if hotKey.isTaken && shortcut != .off {
-                Caption("다른 앱이 이미 쓰는 단축키예요", color: Color(hex: 0xFF8A80))
+                Caption(L("다른 앱이 이미 쓰는 단축키예요"), color: Color(hex: 0xFF8A80))
             } else {
-                Caption(shortcut == .off ? "단축키 없이 마우스로만 열어요" : "어느 앱에서든 눌러 열고 닫아요")
+                Caption(shortcut == .off ? L("단축키 없이 마우스로만 열어요") : L("어느 앱에서든 눌러 열고 닫아요"))
             }
         }
     }
@@ -67,34 +73,35 @@ private struct NoticesCard: View {
     @AppStorage(NoticeKeepWindow.storageKey) private var keep: NoticeKeepWindow = .day
 
     var body: some View {
-        SettingsCard(title: "알림", spacing: 0) {
-            SectionLabel("접힌 노치에 보이는 시간")
+        SettingsCard(title: L("알림"), spacing: 0) {
+            SectionLabel(L("접힌 노치에 보이는 시간"))
             SegmentPicker(options: NoticeShowDuration.allCases, selection: $duration) { option, selected in
                 Text(option.title)
                     .font(.suit(13, .bold))
                     .foregroundStyle(selected ? Theme.textWhite : Theme.textGray)
-            } spoken: { "\($0.rawValue)초" }
-            Caption("새 메신저 알림이 노치에 머무는 시간")
+            } spoken: { L("\($0.rawValue)초") }
+            Caption(L("새 메신저 알림이 노치에 머무는 시간"))
 
-            SectionLabel("알림 탭에 남기는 기간").padding(.top, 10)
+            SectionLabel(L("알림 탭에 남기는 기간")).padding(.top, 10)
             SegmentPicker(options: NoticeKeepWindow.allCases, selection: $keep) { option, selected in
                 Text(option.title)
                     .font(.suit(13, .bold))
                     .foregroundStyle(selected ? Theme.textWhite : Theme.textGray)
             } spoken: { $0.title }
-            Caption("최대 \(SlackWatcher.historyLimit)개, 앱을 끄면 지워져요")
+            Caption(L("최대 \(SlackWatcher.historyLimit)개, 앱을 끄면 지워져요"))
         }
     }
 }
 
-// MARK: 날씨 · 앱 정보
+// MARK: 날씨 · 언어
 
-private struct WeatherAndInfoCard: View {
+private struct WeatherAndLanguageCard: View {
     @AppStorage(WeatherSetting.enabledKey) private var weatherOn = true
     @AppStorage(WeatherSetting.unitKey) private var unit: WeatherSetting.Unit = .celsius
+    @AppStorage(AppLanguage.storageKey) private var language: AppLanguage = .system
 
     var body: some View {
-        SettingsCard(title: "날씨 · 앱 정보", spacing: 0) {
+        SettingsCard(title: L("날씨 · 언어"), spacing: 0) {
             Button {
                 weatherOn.toggle()
                 if weatherOn { WeatherStore.shared.refreshIfNeeded() }
@@ -115,38 +122,28 @@ private struct WeatherAndInfoCard: View {
             }
             .buttonStyle(PressableStyle())
             .accessibilityLabel("홈에 날씨 보이기")
-            .accessibilityValue(weatherOn ? "켬" : "끔")
+            .accessibilityValue(weatherOn ? L("켬") : L("끔"))
             .accessibilityAddTraits(.isToggle)
 
-            SectionLabel("온도 단위").padding(.top, 10)
+            SectionLabel(L("온도 단위")).padding(.top, 10)
             SegmentPicker(options: WeatherSetting.Unit.allCases, selection: $unit) { option, selected in
                 Text(option.title)
                     .font(.suit(13, .bold))
                     .foregroundStyle(selected ? Theme.textWhite : Theme.textGray)
-            } spoken: { $0 == .celsius ? "섭씨" : "화씨" }
+            } spoken: { $0 == .celsius ? L("섭씨") : L("화씨") }
                 .opacity(weatherOn ? 1 : 0.4)
                 .disabled(!weatherOn)
                 .animation(Motion.ease, value: weatherOn)
 
-            Spacer(minLength: 10)
-            SettingsPill(height: 44) {
-                Image(systemName: "info")
-                    .font(.system(size: 14, weight: .heavy))
-                    .foregroundStyle(Theme.textLightGray)
-                    .frame(width: 32, height: 32)
-                    .background(Circle().fill(Theme.switchOff))
-                    .accessibilityHidden(true)
-                Text("Relax")
-                    .font(.suit(14, .bold))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Text("버전 \(AppInfo.version)")
-                    .font(.suit(12, .semibold))
-                    .foregroundStyle(Theme.textGray)
+            // 언어 이름은 늘 그 언어로 쓴다(한국어 · English). 고르면 바로 화면 전체가 바뀐다.
+            SectionLabel("언어 · Language").padding(.top, 10)
+            SegmentPicker(options: AppLanguage.allCases, selection: $language) { option, selected in
+                Text(option.title)
+                    .font(.suit(13, .bold))
                     .lineLimit(1)
-                    .fixedSize()
-                    .padding(.trailing, 8)
-            }
-            .accessibilityElement(children: .combine)
+                    .minimumScaleFactor(0.8)
+                    .foregroundStyle(selected ? Theme.textWhite : Theme.textGray)
+            } spoken: { $0.title }
         }
     }
 }

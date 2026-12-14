@@ -348,7 +348,7 @@ private final class FocusTextView: NSTextView {
 
     /// 링크에 마우스를 올리면 바로(0.15초) 뜨는 작은 안내. 맥 기본 툴팁은 1초 넘게 걸려서 직접 그린다.
     private lazy var hint: NSView = {
-        let label = NSTextField(labelWithString: "Ctrl+클릭하면 링크가 열려요")
+        let label = NSTextField(labelWithString: L("Ctrl+클릭하면 링크가 열려요"))
         label.font = NSFont(name: SUITWeight.semibold.postScriptName, size: 11) ?? .systemFont(ofSize: 11, weight: .semibold)
         label.textColor = NSColor(white: 1, alpha: 0.9)
         label.sizeToFit()

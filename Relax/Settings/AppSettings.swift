@@ -29,14 +29,14 @@ enum AccentChoice: String, CaseIterable, Identifiable {
 
     var name: String {
         switch self {
-        case .orange: "주황"
-        case .lime: "라임"
-        case .pink: "분홍"
-        case .white: "흰색"
-        case .sky: "하늘"
-        case .violet: "보라"
-        case .mint: "민트"
-        case .yellow: "노랑"
+        case .orange: L("주황")
+        case .lime: L("라임")
+        case .pink: L("분홍")
+        case .white: L("흰색")
+        case .sky: L("하늘")
+        case .violet: L("보라")
+        case .mint: L("민트")
+        case .yellow: L("노랑")
         }
     }
 }
@@ -121,10 +121,10 @@ enum CollapsedNoticeSetting: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .eventSoon: "일정 10분 전"
-        case .timer: "타이머"
-        case .notices: "메신저 알림"
-        case .music: "음악 재생"
+        case .eventSoon: L("일정 10분 전")
+        case .timer: L("타이머")
+        case .notices: L("메신저 알림")
+        case .music: L("음악 재생")
         }
     }
 
@@ -141,8 +141,8 @@ enum ShelfAddMode: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .copy: "복사"
-        case .move: "이동"
+        case .copy: L("복사")
+        case .move: L("이동")
         }
     }
 
@@ -188,17 +188,17 @@ enum NotchOpenMode: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .instant: "바로"
-        case .dwell: "머무르면"
-        case .click: "누르면"
+        case .instant: L("바로")
+        case .dwell: L("머무르면")
+        case .click: L("누르면")
         }
     }
 
     var caption: String {
         switch self {
-        case .instant: "마우스를 올리면 바로 열려요"
-        case .dwell: "마우스를 0.6초 올려 두면 열려요"
-        case .click: "노치를 눌러야 열려요"
+        case .instant: L("마우스를 올리면 바로 열려요")
+        case .dwell: L("마우스를 0.6초 올려 두면 열려요")
+        case .click: L("노치를 눌러야 열려요")
         }
     }
 
@@ -226,7 +226,7 @@ enum NotchShortcut: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .off: "끔"
+        case .off: L("끔")
         case .optionSpace: "⌥ Space"
         case .shiftCommandSpace: "⇧⌘ Space"
         }
@@ -234,9 +234,9 @@ enum NotchShortcut: String, CaseIterable, Identifiable {
 
     var spokenTitle: String {
         switch self {
-        case .off: "단축키 끔"
-        case .optionSpace: "옵션 스페이스"
-        case .shiftCommandSpace: "시프트 커맨드 스페이스"
+        case .off: L("단축키 끔")
+        case .optionSpace: L("옵션 스페이스")
+        case .shiftCommandSpace: L("시프트 커맨드 스페이스")
         }
     }
 
@@ -252,7 +252,7 @@ enum NoticeShowDuration: Int, CaseIterable, Identifiable {
     static let storageKey = "notices.showSeconds"
 
     var id: Int { rawValue }
-    var title: String { "\(rawValue)초" }
+    var title: String { L("\(rawValue)초") }
     var seconds: TimeInterval { TimeInterval(rawValue) }
 
     nonisolated static var saved: NoticeShowDuration {
@@ -270,9 +270,9 @@ enum NoticeKeepWindow: Int, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .sixHours: "6시간"
-        case .day: "하루"
-        case .threeDays: "3일"
+        case .sixHours: L("6시간")
+        case .day: L("하루")
+        case .threeDays: L("3일")
         }
     }
 

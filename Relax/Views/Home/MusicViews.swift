@@ -55,7 +55,7 @@ private struct MusicPlayerCard: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(PressableStyle())
-                .accessibilityLabel(current.isPlaying ? "일시정지" : "재생")
+                .accessibilityLabel(current.isPlaying ? L("일시정지") : L("재생"))
             }
         }
         .padding(.horizontal, 22)
@@ -65,7 +65,7 @@ private struct MusicPlayerCard: View {
         .contextMenu {
             Button("이전 곡") { music.send(.previous) }
             Button("다음 곡") { music.send(.next) }
-            Button("\(current.appName ?? "재생 앱") 열기") { music.openPlayerApp() }
+            Button("\(current.appName ?? L("재생 앱")) 열기") { music.openPlayerApp() }
         }
     }
 }

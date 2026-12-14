@@ -96,9 +96,9 @@ final class TimerEngine: ObservableObject {
     var isDone: Bool { !isEditing && remain <= 0 }
 
     var statusTag: String {
-        if isEditing { return "고르는 중" }
-        if isDone { return "끝" }
-        return isRunning ? "집중 중" : "준비"
+        if isEditing { return L("고르는 중") }
+        if isDone { return L("끝") }
+        return isRunning ? L("집중 중") : L("준비")
     }
 
     /// 핀 위 알약이 가리키는 초
@@ -130,8 +130,8 @@ final class TimerEngine: ObservableObject {
 
     static func label(seconds: Int) -> String {
         let m = seconds / 60, s = seconds % 60
-        if m == 0 { return "\(s)초" }
-        return s == 0 ? "\(m)분" : "\(m)분 \(s)초"
+        if m == 0 { return L("\(s)초") }
+        return s == 0 ? L("\(m)분") : L("\(m)분 \(s)초")
     }
 
     static func seconds(atMinutes minutes: Double) -> Int {

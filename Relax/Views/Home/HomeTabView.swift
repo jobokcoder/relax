@@ -44,7 +44,7 @@ private struct DateCard: View {
         Button(action: onOpen) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
-                    Text("오늘 · " + Self.weekday.string(from: calendar.now))
+                    Text("오늘 · \(Self.weekday.string(from: calendar.now))")
                         .font(.suit(14, .semibold))
                         .foregroundStyle(Theme.textGray)
                     Spacer(minLength: 0)
@@ -82,19 +82,9 @@ private struct DateCard: View {
         .onAppear { weather.refreshIfNeeded() }
     }
 
-    static let weekday: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ko_KR")
-        formatter.dateFormat = "EEEE"
-        return formatter
-    }()
+    static var weekday: DateFormatter { AppDate.formatter(template: "EEEE") }
 
-    static let date: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ko_KR")
-        formatter.dateFormat = "M월 d일"
-        return formatter
-    }()
+    static var date: DateFormatter { AppDate.formatter(ko: "MMMMd", en: "MMMd") }
 }
 
 /// 날짜 오른쪽 날씨: 아이콘 · 지금 기온 / 아래에 "맑음 · 7° / -2°".
@@ -210,7 +200,7 @@ private struct CalendarLockedCard: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Button { calendar.openPrivacySettings() } label: {
-                Text(calendar.access == .notDetermined ? "허용하기" : "허용하러 가기")
+                Text(calendar.access == .notDetermined ? L("허용하기") : L("허용하러 가기"))
                     .font(.suit(14, .extrabold))
                     .foregroundStyle(.black)
                     .frame(maxWidth: .infinity)

@@ -173,8 +173,8 @@ struct AddEventForm: View {
             HStack(spacing: 6) {
                 dateStepper
                 // 기간이면 두 칩 모두 꺼짐, 누르면 그 날 하나로 돌아간다.
-                QuickChip(title: "오늘", selected: endDay == nil && cal.isDate(day, inSameDayAs: today), height: 40) { setDay(today) }
-                QuickChip(title: "내일", selected: endDay == nil && cal.isDate(day, inSameDayAs: tomorrow), height: 40) { setDay(tomorrow) }
+                QuickChip(title: L("오늘"), selected: endDay == nil && cal.isDate(day, inSameDayAs: today), height: 40) { setDay(today) }
+                QuickChip(title: L("내일"), selected: endDay == nil && cal.isDate(day, inSameDayAs: tomorrow), height: 40) { setDay(tomorrow) }
             }
             Spacer(minLength: 6)
             timeStepper
@@ -201,7 +201,7 @@ struct AddEventForm: View {
     /// ‹ [달력 아이콘 날짜] › : 화살표는 하루씩(기간이면 기간 전체를) 옮기고, 가운데를 누르면 팝업 달력
     private var dateStepper: some View {
         HStack(spacing: 0) {
-            stepIcon("chevron.left", label: "하루 앞", disabled: false) { moveDay(-1) }
+            stepIcon("chevron.left", label: L("하루 앞"), disabled: false) { moveDay(-1) }
             Button { withAnimation(popupMotion) { picking.toggle() } } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "calendar")
@@ -218,7 +218,7 @@ struct AddEventForm: View {
             }
             .buttonStyle(PressableStyle())
             .accessibilityLabel("날짜 \(dateText), 달력 열기")
-            stepIcon("chevron.right", label: "하루 뒤", disabled: false) { moveDay(1) }
+            stepIcon("chevron.right", label: L("하루 뒤"), disabled: false) { moveDay(1) }
         }
         .frame(height: 40)
         .background(Capsule().fill(Theme.pill).topHighlight(Capsule(), opacity: 0.05))
@@ -228,14 +228,14 @@ struct AddEventForm: View {
     /// − 오후 3:00 + (15분씩)
     private var timeStepper: some View {
         HStack(spacing: 0) {
-            stepIcon("minus", label: "15분 앞으로", disabled: length == .allDay) { stepTime(-EventDraft.stepMinutes) }
-            Text(length == .allDay ? "하루 종일" : EventDraft.timeText(start))
+            stepIcon("minus", label: L("15분 앞으로"), disabled: length == .allDay) { stepTime(-EventDraft.stepMinutes) }
+            Text(length == .allDay ? L("하루 종일") : EventDraft.timeText(start))
                 .font(.suit(13, .bold))
                 .monospacedDigit()
                 .contentTransition(.numericText(value: Double(start)))
                 .foregroundStyle(length == .allDay ? Theme.textGray : Theme.textWhite)
                 .frame(maxWidth: .infinity)
-            stepIcon("plus", label: "15분 뒤로", disabled: length == .allDay) { stepTime(EventDraft.stepMinutes) }
+            stepIcon("plus", label: L("15분 뒤로"), disabled: length == .allDay) { stepTime(EventDraft.stepMinutes) }
         }
         .frame(height: 40)
         .background(
@@ -313,9 +313,9 @@ struct AddEventForm: View {
         }
     }
 
-    static let quickTimes: [(title: String, minutes: Int)] = [
-        ("오전 9시", 9 * 60), ("정오", 12 * 60), ("오후 3시", 15 * 60), ("저녁 7시", 19 * 60),
-    ]
+    static var quickTimes: [(title: String, minutes: Int)] { [
+        (L("오전 9시"), 9 * 60), (L("정오"), 12 * 60), (L("오후 3시"), 15 * 60), (L("저녁 7시"), 19 * 60),
+    ] }
 
     /// 캘린더 칩: 색 점 · 이름 · 아래 화살표 → 메뉴
     private var calendarMenu: some View {
@@ -334,7 +334,7 @@ struct AddEventForm: View {
         } label: {
             HStack(spacing: 7) {
                 Circle().fill(Color(hex: chosen?.colorHex ?? 0x6DB2FF)).frame(width: 8, height: 8)
-                Text(chosen?.title ?? "캘린더")
+                Text(chosen?.title ?? L("캘린더"))
                     .font(.suit(13, .bold))
                     .foregroundStyle(Theme.textLightGray)
                     .lineLimit(1)
@@ -382,12 +382,7 @@ struct AddEventForm: View {
         }
     }
 
-    static let dayText: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ko_KR")
-        formatter.dateFormat = "M월 d일 EEEE"
-        return formatter
-    }()
+    static var dayText: DateFormatter { AppDate.formatter(ko: "MMMMdEEEE", en: "EEEMMMd") }
 
     // MARK: 동작
 
@@ -456,7 +451,7 @@ struct AddEventForm: View {
             onClose()
         } catch {
             saving = false
-            withAnimation(Motion.ease) { self.error = "저장하지 못했어요: " + error.localizedDescription }
+            withAnimation(Motion.ease) { self.error = L("저장하지 못했어요: ") + error.localizedDescription }
         }
     }
 

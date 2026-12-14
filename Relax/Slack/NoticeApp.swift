@@ -5,9 +5,18 @@ import SwiftUI
 /// 색은 그 앱의 대표 색(검은 노치 위에서 잘 보이게 조금 밝힌 값)이고, 모르는 앱은 아이콘에서 뽑는다.
 struct NoticeApp: Identifiable, Equatable {
     let bundleID: String
-    /// 앱을 못 찾을 때 쓰는 이름
-    let name: String
+    /// 앱을 못 찾을 때 쓰는 이름(한국어 원문 · 번역 키)
+    let baseName: String
     let color: UInt32
+
+    init(bundleID: String, name: String, color: UInt32) {
+        self.bundleID = bundleID
+        baseName = name
+        self.color = color
+    }
+
+    /// 고른 언어의 이름(카카오톡 → KakaoTalk)
+    var name: String { L(String.LocalizationValue(baseName)) }
 
     var id: String { bundleID }
 
@@ -35,7 +44,7 @@ struct NoticeApp: Identifiable, Equatable {
     }
 
     nonisolated static func fallbackName(for bundleID: String) -> String {
-        known.first { $0.bundleID == bundleID }?.name ?? "알림"
+        known.first { $0.bundleID == bundleID }?.name ?? L("알림")
     }
 
     // MARK: 화면에 쓰는 이름 · 색 · 아이콘
@@ -52,7 +61,9 @@ struct NoticeApp: Identifiable, Equatable {
     @MainActor static func prepare(_ bundleID: String) { _ = look(for: bundleID) }
 
     @MainActor static func look(for bundleID: String) -> Look {
-        if let cached = cache[bundleID] { return cached }
+        // 언어를 바꾸면 이름이 달라지므로 언어별로 기억한다.
+        let cacheKey = AppLanguage.code + "|" + bundleID
+        if let cached = cache[cacheKey] { return cached }
         let known = known.first { $0.bundleID == bundleID }
         let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
         let icon = appURL.map { NSWorkspace.shared.icon(forFile: $0.path) }
@@ -61,8 +72,8 @@ struct NoticeApp: Identifiable, Equatable {
         let color = known.map { Color(hex: $0.color) }
             ?? icon.flatMap(iconColor).map { Color(nsColor: $0) }
             ?? Theme.slack
-        let look = Look(name: known?.name ?? installedName ?? "알림", color: color, icon: icon)
-        cache[bundleID] = look
+        let look = Look(name: known?.name ?? installedName ?? L("알림"), color: color, icon: icon)
+        cache[cacheKey] = look
         return look
     }
 

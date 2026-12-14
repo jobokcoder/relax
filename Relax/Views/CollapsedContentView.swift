@@ -125,7 +125,7 @@ struct CollapsedContentView: View {
                 .accessibilityLabel("\(noticeLook.name) 알림, 누르면 \(noticeLook.name) 열림")
         case let .music(playing):
             EqualizerBars(count: 4, playing: playing, barWidth: 3, spacing: 3, minHeight: 4, maxHeight: 16, idleHeight: 4)
-                .accessibilityLabel(playing ? "음악 재생 중" : "음악 일시정지")
+                .accessibilityLabel(playing ? L("음악 재생 중") : L("음악 일시정지"))
         case .eventSoon:
             if let event = calendar.soonEvent {
                 Text("\(calendar.minutesUntil(event))분 뒤")

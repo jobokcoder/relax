@@ -48,7 +48,7 @@ final class CalendarStore: ObservableObject {
     /// 월요일 시작 달력
     nonisolated static var koreanCalendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.locale = Locale(identifier: "ko_KR")
+        calendar.locale = AppLanguage.locale
         calendar.firstWeekday = 2
         return calendar
     }
@@ -159,7 +159,7 @@ final class CalendarStore: ObservableObject {
             .map {
                 CalEvent(
                     id: ($0.calendarItemIdentifier) + "@" + String($0.startDate.timeIntervalSince1970),
-                    title: ($0.title?.isEmpty == false ? $0.title! : "제목 없음"),
+                    title: ($0.title?.isEmpty == false ? $0.title! : L("제목 없음")),
                     start: $0.startDate,
                     end: $0.endDate,
                     isAllDay: $0.isAllDay,
@@ -276,15 +276,8 @@ final class CalendarStore: ObservableObject {
 }
 
 extension CalEvent {
-    /// "오후 3:00" / "하루 종일"
+    /// "오후 3:00" / "하루 종일" (영어: "3:00 PM" / "All day")
     var timeText: String {
-        isAllDay ? "하루 종일" : CalEvent.timeFormatter.string(from: start)
+        isAllDay ? L("하루 종일") : AppDate.string(start, template: "hmm")
     }
-
-    static let timeFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ko_KR")
-        formatter.dateFormat = "a h:mm"
-        return formatter
-    }()
 }

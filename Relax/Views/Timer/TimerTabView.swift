@@ -99,7 +99,7 @@ private struct PlayStopButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(PressableStyle())
-        .accessibilityLabel(isRunning ? "정지" : "시작")
+        .accessibilityLabel(isRunning ? L("정지") : L("시작"))
     }
 }
 
@@ -113,7 +113,7 @@ private struct FocusToggle: View {
                 Image(systemName: focus.isOn ? "moon.fill" : "moon")
                     .font(.system(size: 12, weight: .bold))
                     .contentTransition(.symbolEffect(.replace))
-                Text(focus.needsSetup ? "단축어 설치" : "집중 모드")
+                Text(focus.needsSetup ? L("단축어 설치") : L("집중 모드"))
                     .font(.suit(14, .bold))
             }
             .foregroundStyle(focus.isOn ? Color.black : Theme.textLightGray)
@@ -128,10 +128,10 @@ private struct FocusToggle: View {
         }
         .buttonStyle(PressableStyle())
         .help(focus.needsSetup
-            ? "누르면 단축어 앱이 열려요. '단축어 추가'를 눌러 주세요"
-            : "켜면 맥 알림이 오지 않아요(방해 금지)")
+            ? L("누르면 단축어 앱이 열려요. '단축어 추가'를 눌러 주세요")
+            : L("켜면 맥 알림이 오지 않아요(방해 금지)"))
         .accessibilityLabel("집중 모드")
-        .accessibilityValue(focus.isOn ? "켬" : "끔")
+        .accessibilityValue(focus.isOn ? L("켬") : L("끔"))
     }
 }
 
@@ -207,8 +207,8 @@ private struct TimerDoneCard: View {
                     .tracking(-1.4)
                     .foregroundStyle(Theme.textWhite)
                 Spacer(minLength: 0)
-                DoneTextButton(title: "5분 더") { engine.addFiveMinutes() }
-                DoneTextButton(title: "닫기") { engine.dismissDone() }
+                DoneTextButton(title: L("5분 더")) { engine.addFiveMinutes() }
+                DoneTextButton(title: L("닫기")) { engine.dismissDone() }
                 Button { engine.restartSameTime() } label: {
                     Image(systemName: "arrow.counterclockwise")
                         .font(.system(size: 22, weight: .bold))

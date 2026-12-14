@@ -13,11 +13,11 @@ enum NotchTab: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .home: "홈"
-        case .shelf: "보관함"
-        case .memo: "메모"
-        case .timer: "타이머"
-        case .notices: "알림"
+        case .home: L("홈")
+        case .shelf: L("보관함")
+        case .memo: L("메모")
+        case .timer: L("타이머")
+        case .notices: L("알림")
         }
     }
 
@@ -61,8 +61,6 @@ final class NotchViewModel: ObservableObject {
     enum SettingsPage { case main, apps, more }
     @Published private(set) var settingsPage: SettingsPage?
     static let settingsPanelHeight: CGFloat = 332
-    /// 더 보기 화면은 카드 내용이 짧아 조금 낮다.
-    static let moreSettingsPanelHeight: CGFloat = 300
 
     /// 파일을 끌고 노치 근처에 와서 '끌어다 놓기' 패널이 열린 상태 (3-7)
     @Published private(set) var isDropping = false
@@ -193,7 +191,7 @@ final class NotchViewModel: ObservableObject {
     /// 펼친 패널 높이: 타이머가 끝난 화면은 232
     var panelHeight: CGFloat {
         if isDropping { return 226 }
-        if let settingsPage { return settingsPage == .more ? Self.moreSettingsPanelHeight : Self.settingsPanelHeight }
+        if settingsPage != nil { return Self.settingsPanelHeight }
         if tab == .home && showingCalendar { return Self.calendarPanelHeight }
         if tab == .memo { return memoPanelHeight }
         if tab == .notices { return Self.noticesPanelHeight(count: noticeCount) }

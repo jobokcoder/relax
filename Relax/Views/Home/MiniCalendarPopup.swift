@@ -91,7 +91,7 @@ struct MiniCalendarPopup: View {
         VStack(spacing: 8) {
             header
             HStack(spacing: 2) {
-                ForEach(Array(["월", "화", "수", "목", "금", "토", "일"].enumerated()), id: \.offset) { _, name in
+                ForEach(Array(AppDate.weekdayHeaders(short: false).enumerated()), id: \.offset) { _, name in
                     Text(name)
                         .font(.suit(11, .bold))
                         .foregroundStyle(Color(hex: 0x76767C))
@@ -125,9 +125,9 @@ struct MiniCalendarPopup: View {
                 .foregroundStyle(Color(hex: 0x76767C))
                 .lineLimit(1)
             Spacer(minLength: 0)
-            circle("chevron.left", label: "이전 달") { moveMonth(-1) }
-            circle("chevron.right", label: "다음 달") { moveMonth(1) }
-            circle("xmark", label: "달력 닫기", action: onClose)
+            circle("chevron.left", label: L("이전 달")) { moveMonth(-1) }
+            circle("chevron.right", label: L("다음 달")) { moveMonth(1) }
+            circle("xmark", label: L("달력 닫기"), action: onClose)
         }
         .frame(height: 26)
     }
@@ -214,7 +214,7 @@ struct MiniCalendarPopup: View {
             .contentShape(Rectangle())
             .reportDayFrame(day, in: Self.space)
             .accessibilityElement()
-            .accessibilityLabel(Self.dayLabel.string(from: day) + (isToday ? ", 오늘" : ""))
+            .accessibilityLabel(Self.dayLabel.string(from: day) + (isToday ? L(", 오늘") : ""))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { onPick(day, nil) }
     }
@@ -224,17 +224,7 @@ struct MiniCalendarPopup: View {
         withAnimation(Motion.ease) { month = next }
     }
 
-    static let monthTitle: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ko_KR")
-        formatter.dateFormat = "yyyy년 M월"
-        return formatter
-    }()
+    static var monthTitle: DateFormatter { AppDate.formatter(ko: "yyyyMMMM", en: "MMMMyyyy") }
 
-    static let dayLabel: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ko_KR")
-        formatter.dateFormat = "M월 d일 EEEE"
-        return formatter
-    }()
+    static var dayLabel: DateFormatter { AppDate.formatter(ko: "MMMMdEEEE", en: "EEEEMMMMd") }
 }

@@ -112,7 +112,7 @@ struct CalendarPanelView: View {
     /// 윗줄: 뒤로 · "12월 2026" · 이전/다음 묶음 알약 · 캘린더에서 열기
     private var topRow: some View {
         HStack(spacing: 10) {
-            CircleButton(symbol: "chevron.left", size: 34, label: "홈으로 돌아가기", action: onBack)
+            CircleButton(symbol: "chevron.left", size: 34, label: L("홈으로 돌아가기"), action: onBack)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(Self.monthNumber.string(from: month))
                     .font(.suit(22, .extrabold))
@@ -126,8 +126,8 @@ struct CalendarPanelView: View {
             .padding(.horizontal, 2)
             .accessibilityElement(children: .combine)
             HStack(spacing: 2) {
-                monthStep("chevron.left", label: "이전 달", by: -1)
-                monthStep("chevron.right", label: "다음 달", by: 1)
+                monthStep("chevron.left", label: L("이전 달"), by: -1)
+                monthStep("chevron.right", label: L("다음 달"), by: 1)
             }
             .padding(3)
             .background(Capsule().fill(Theme.card).topHighlight(Capsule(), opacity: 0.05))
@@ -176,12 +176,7 @@ struct CalendarPanelView: View {
         }
     }
 
-    static let monthNumber: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ko_KR")
-        formatter.dateFormat = "M월"
-        return formatter
-    }()
+    static var monthNumber: DateFormatter { AppDate.formatter(template: "MMMM") }
 
     static let yearNumber: DateFormatter = {
         let formatter = DateFormatter()
@@ -255,7 +250,7 @@ private struct MonthCard: View {
         let todayStart = cal.startOfDay(for: Date())
         VStack(spacing: 6) {
             HStack(spacing: gap) {
-                ForEach(Array(["월", "화", "수", "목", "금", "토", "일"].enumerated()), id: \.offset) { index, name in
+                ForEach(Array(AppDate.weekdayHeaders(short: true).enumerated()), id: \.offset) { index, name in
                     Text(name)
                         .font(.suit(12, .bold))
                         .foregroundStyle(index >= 5 ? Color(hex: 0x76767C) : Theme.textGray)
@@ -423,11 +418,11 @@ private struct SummaryCard: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            cell("이번 달 일정", calendar.count(in: .month, containing: month), accent: false)
+            cell(L("이번 달 일정"), calendar.count(in: .month, containing: month), accent: false)
             divider
-            cell("이번 주", calendar.count(in: .weekOfYear, containing: Date()), accent: false)
+            cell(L("이번 주"), calendar.count(in: .weekOfYear, containing: Date()), accent: false)
             divider
-            cell("오늘 남음", calendar.remainingToday.count, accent: true)
+            cell(L("오늘 남음"), calendar.remainingToday.count, accent: true)
         }
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -593,12 +588,7 @@ private struct DayEventsCard: View {
 
     private func close() { adding = false }
 
-    static let title: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ko_KR")
-        formatter.dateFormat = "M월 d일 EEEE"
-        return formatter
-    }()
+    static var title: DateFormatter { AppDate.formatter(ko: "MMMMdEEEE", en: "EEEMMMd") }
 }
 
 /// 일정 없는 날: 체크 달력 원 · 안내 · "캘린더에 추가"

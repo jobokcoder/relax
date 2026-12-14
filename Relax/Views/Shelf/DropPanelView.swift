@@ -23,16 +23,16 @@ struct DropPanelView: View {
             HStack(spacing: Metrics.cardGap) {
                 DropZoneView(
                     zone: .shelf, model: model,
-                    title: "보관함에 넣기", symbol: "tray",
+                    title: L("보관함에 넣기"), symbol: "tray",
                     color: Theme.file, tint: Color(hex: 0x262212),
-                    idle: "보관함 탭에 남아요", done: "보관함에 넣었어요"
+                    idle: L("보관함 탭에 남아요"), done: L("보관함에 넣었어요")
                 )
                 .modifier(RiseIn(index: 0))
                 DropZoneView(
                     zone: .airDrop, model: model,
-                    title: "AirDrop으로 보내기", symbol: "dot.radiowaves.up.forward",
+                    title: L("AirDrop으로 보내기"), symbol: "dot.radiowaves.up.forward",
                     color: Theme.clipboard, tint: Color(hex: 0x14202E),
-                    idle: "받을 기기를 고르는 창이 떠요", done: "받을 기기를 고르세요"
+                    idle: L("받을 기기를 고르는 창이 떠요"), done: L("받을 기기를 고르세요")
                 )
                 .modifier(RiseIn(index: 1))
             }
@@ -72,7 +72,7 @@ private struct DropZoneView: View {
                 Text(title)
                     .font(.suit(22, .extrabold))
                     .tracking(-0.44)
-                Text(isDone ? done : (targeted ? "여기에 놓기" : idle))
+                Text(isDone ? done : (targeted ? L("여기에 놓기") : idle))
                     .font(.suit(14, .semibold))
                     .foregroundStyle(on ? color : Theme.textGray)
                     .contentTransition(.opacity)

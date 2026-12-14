@@ -6,7 +6,7 @@ struct NoticeAppsPanelView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SettingsTopRow(title: "알림 앱", backLabel: "설정으로 돌아가기", onBack: onBack)
+            SettingsTopRow(title: L("알림 앱"), backLabel: L("설정으로 돌아가기"), onBack: onBack)
             HStack(alignment: .top, spacing: Metrics.cardGap) {
                 AppsCard()
                     .modifier(RiseIn(index: 0))
@@ -53,7 +53,7 @@ private struct AppsCard: View {
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
 
     var body: some View {
-        card("받을 앱", trailing: "누르면 켜고 꺼요") {
+        card(L("받을 앱"), trailing: L("누르면 켜고 꺼요")) {
             LazyVGrid(columns: columns, spacing: 8) {
                 ForEach(NoticeAppGroup.all) { group in
                     AppChip(group: group)
@@ -102,8 +102,8 @@ private struct AppChip: View {
             .contentShape(Capsule())
         }
         .buttonStyle(PressableStyle())
-        .accessibilityLabel(group.name + (group.isInstalled ? "" : ", 설치 안 됨"))
-        .accessibilityValue(on ? "켬" : "끔")
+        .accessibilityLabel(group.name + (group.isInstalled ? "" : L(", 설치 안 됨")))
+        .accessibilityValue(on ? L("켬") : L("끔"))
         .accessibilityAddTraits(.isToggle)
     }
 }
@@ -113,7 +113,7 @@ private struct StyleCard: View {
     @AppStorage(SlackDisplayStyle.defaultsKey) private var style = SlackDisplayStyle.basic.rawValue
 
     var body: some View {
-        card("보이는 모양") {
+        card(L("보이는 모양")) {
             VStack(spacing: 6) {
                 ForEach(SlackDisplayStyle.allCases) { option in
                     let selected = option.rawValue == style

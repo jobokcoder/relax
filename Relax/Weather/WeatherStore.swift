@@ -36,17 +36,17 @@ struct WeatherNow: Codable, Equatable {
     /// WMO 코드 → 한 단어
     nonisolated static func summary(code: Int) -> String {
         switch code {
-        case 0: "맑음"
-        case 1: "대체로 맑음"
-        case 2: "구름 조금"
-        case 3: "흐림"
-        case 45, 48: "안개"
-        case 51...57: "이슬비"
-        case 61, 63, 66, 80, 81: "비"
-        case 65, 67, 82: "많은 비"
-        case 71...77, 85, 86: "눈"
-        case 95...99: "뇌우"
-        default: "흐림"
+        case 0: L("맑음")
+        case 1: L("대체로 맑음")
+        case 2: L("구름 조금")
+        case 3: L("흐림")
+        case 45, 48: L("안개")
+        case 51...57: L("이슬비")
+        case 61, 63, 66, 80, 81: L("비")
+        case 65, 67, 82: L("많은 비")
+        case 71...77, 85, 86: L("눈")
+        case 95...99: L("뇌우")
+        default: L("흐림")
         }
     }
 

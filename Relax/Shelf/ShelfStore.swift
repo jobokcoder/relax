@@ -45,11 +45,11 @@ struct ClipItem: Identifiable, Equatable {
         case let .text(text):
             text.replacingOccurrences(of: "\n", with: " ")
         case let .image(_, _, size):
-            "이미지 \(Int(size.width))×\(Int(size.height))"
+            L("이미지 \(Int(size.width))×\(Int(size.height))")
         case let .files(urls):
             urls.count == 1
                 ? urls[0].lastPathComponent
-                : "\(urls[0].lastPathComponent) 외 \(urls.count - 1)개"
+                : L("\(urls[0].lastPathComponent) 외 \(urls.count - 1)개")
         }
     }
 }
@@ -63,7 +63,7 @@ struct Memo: Codable, Identifiable, Equatable {
     var title: String {
         let first = text.split(whereSeparator: \.isNewline).first.map(String.init)?
             .trimmingCharacters(in: .whitespaces) ?? ""
-        return first.isEmpty ? "새 메모" : first
+        return first.isEmpty ? L("새 메모") : first
     }
 }
 
@@ -380,7 +380,7 @@ final class ShelfStore: ObservableObject {
         }
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        return "이미지 \(formatter.string(from: Date())).png"
+        return L("이미지 \(formatter.string(from: Date()))") + ".png"
     }
 
     private static func writeImageFile(_ png: Data, name: String) -> URL? {

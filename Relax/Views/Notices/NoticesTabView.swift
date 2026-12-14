@@ -172,13 +172,10 @@ private struct NoticeRow: View {
     /// "방금" · "3분 전" · "2시간 전" · 하루 넘으면 "12월 5일"
     static func ago(_ date: Date, now: Date) -> String {
         let seconds = max(0, now.timeIntervalSince(date))
-        if seconds < 60 { return "방금" }
-        if seconds < 3600 { return "\(Int(seconds / 60))분 전" }
-        if seconds < 86400 { return "\(Int(seconds / 3600))시간 전" }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ko_KR")
-        formatter.dateFormat = "M월 d일"
-        return formatter.string(from: date)
+        if seconds < 60 { return L("방금") }
+        if seconds < 3600 { return L("\(Int(seconds / 60))분 전") }
+        if seconds < 86400 { return L("\(Int(seconds / 3600))시간 전") }
+        return AppDate.formatter(ko: "MMMMd", en: "MMMd").string(from: date)
     }
 }
 

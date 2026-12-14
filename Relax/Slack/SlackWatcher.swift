@@ -361,20 +361,20 @@ enum SlackDisplayStyle: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .basic: "기본"
-        case .detailed: "자세히"
-        case .marquee: "흐르는 글"
-        case .minimal: "간단히"
+        case .basic: L("기본")
+        case .detailed: L("자세히")
+        case .marquee: L("흐르는 글")
+        case .minimal: L("간단히")
         }
     }
 
     /// 설정 화면에 쓰는 짧은 설명
     var summary: String {
         switch self {
-        case .basic: "카메라 아래 한 줄"
-        case .detailed: "보낸 사람 + 두 줄"
-        case .marquee: "한 줄이 옆으로 흐름"
-        case .minimal: "날개에 이름만"
+        case .basic: L("카메라 아래 한 줄")
+        case .detailed: L("보낸 사람 + 두 줄")
+        case .marquee: L("한 줄이 옆으로 흐름")
+        case .minimal: L("날개에 이름만")
         }
     }
 
