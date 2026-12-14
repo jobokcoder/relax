@@ -62,6 +62,12 @@ final class NotchViewModel: ObservableObject {
     @Published private(set) var settingsPage: SettingsPage?
     static let settingsPanelHeight: CGFloat = 332
 
+    /// 처음 설정 마법사(시안 Setup.dc.html). 있는 동안은 마우스가 나가거나 밖을 눌러도 접지 않는다.
+    @Published private(set) var onboarding: OnboardingFlow?
+    static let onboardingPanelHeight: CGFloat = 298
+    /// 마법사를 닫을 때(✕ · 마지막 단계) 부른다. NotchManager 가 들고 있던 진행 상태를 비운다.
+    var onOnboardingFinished: (() -> Void)?
+
     /// 파일을 끌고 노치 근처에 와서 '끌어다 놓기' 패널이 열린 상태 (3-7)
     @Published private(set) var isDropping = false
     /// 막 놓은 칸("보관함에 넣었어요" 등을 잠깐 보여 줌)
@@ -190,6 +196,7 @@ final class NotchViewModel: ObservableObject {
 
     /// 펼친 패널 높이: 타이머가 끝난 화면은 232
     var panelHeight: CGFloat {
+        if onboarding != nil { return Self.onboardingPanelHeight }
         if isDropping { return 226 }
         if settingsPage != nil { return Self.settingsPanelHeight }
         if tab == .home && showingCalendar { return Self.calendarPanelHeight }
@@ -310,7 +317,7 @@ final class NotchViewModel: ObservableObject {
 
     private func mouseExited() {
         cancel(&expandWork)
-        if isExpanded && isAddingEvent { return }
+        if isExpanded && (isAddingEvent || onboarding != nil) { return }
         if isExpanded {
             schedule(&collapseWork, after: collapseDelay) { [weak self] in self?.collapse() }
         } else if isPeeking {
@@ -370,7 +377,7 @@ final class NotchViewModel: ObservableObject {
 
     /// 펼친 패널 밖을 눌렀을 때(단축키로 열고 다른 곳을 누른 경우 등) 접는다. 일정 추가 중이면 그대로 둔다.
     func clickedOutside(at point: CGPoint) {
-        guard isExpanded, !isAddingEvent, !isDropping, !hitRect.contains(point) else { return }
+        guard isExpanded, !isAddingEvent, !isDropping, onboarding == nil, !hitRect.contains(point) else { return }
         collapse()
     }
 
@@ -380,6 +387,34 @@ final class NotchViewModel: ObservableObject {
             tab = newTab
             showingCalendar = false
         }
+    }
+
+    // MARK: 처음 설정 마법사
+
+    /// 마법사를 펼쳐 보여 준다(첫 실행 · 설정 › 더 보기의 '처음 설정 다시 보기').
+    func startOnboarding(_ flow: OnboardingFlow) {
+        cancel(&expandWork)
+        cancel(&collapseWork)
+        showingCalendar = false
+        isAddingEvent = false
+        withAnimation(Motion.expand) {
+            settingsPage = nil
+            onboarding = flow
+            isExpanded = true
+        }
+    }
+
+    /// ✕ 또는 'Relax 쓰기': 다시 띄우지 않게 기억하고 접는다.
+    func finishOnboarding() {
+        Onboarding.markDone()
+        onOnboardingFinished?()
+        withAnimation(Motion.collapse) {
+            onboarding = nil
+            isExpanded = false
+            isPeeking = false
+        }
+        isHovering = false
+        updateHover(at: NSEvent.mouseLocation)
     }
 
     // MARK: 파일 끌어다 놓기 (3-7)
@@ -398,6 +433,8 @@ final class NotchViewModel: ObservableObject {
 
     /// 파일을 끄는 중 마우스가 움직였다. 패널이 마우스를 받아야 하면 true.
     func fileDragMoved(to point: CGPoint) -> Bool {
+        // 처음 설정 중에는 끌어다 놓기 패널을 열지 않는다.
+        if onboarding != nil { return false }
         if isDropping {
             if dropDone == nil && !dropKeepRect.contains(point) { endDropping() }
         } else if dropTriggerRect.contains(point) {

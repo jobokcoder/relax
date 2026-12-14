@@ -36,6 +36,31 @@ enum DebugSnapshots {
         }
         model.collapse()
 
+        // 손 흔드는 고양이: 눈 뜨기 → 앞발 올라오기 → 흔들기(왼쪽 · 오른쪽)
+        let poses = [CatPose.sleeping, CatPose(eyes: 0.5, rise: 50, angle: 0), .waving,
+                     CatPose(eyes: 1, rise: 0, angle: -12), CatPose(eyes: 1, rise: 0, angle: 10)]
+        save(HStack(spacing: 16) { ForEach(poses.indices, id: \.self) { CatCanvas(pose: poses[$0], size: 168) } }
+            .padding(16).background(Theme.panel), "cat-poses", to: folder)
+
+        // 처음 설정 마법사 6단계
+        let wasDone = Onboarding.isDone
+        let flow = OnboardingFlow()
+        model.startOnboarding(flow)
+        for step in OnboardingStep.allCases {
+            await wait()
+            if step == .hello { try? await Task.sleep(for: .seconds(2.5)) }
+            save(panel(model), "\(prefix)-setup-\(step.rawValue)-\(step)", to: folder)
+            if step == .notices {
+                flow.waitingForDiskAccess = true
+                await wait()
+                save(panel(model), "\(prefix)-setup-\(step.rawValue)-notices-waiting", to: folder)
+            }
+            if step == .login { flow.launchAtLogin = LoginItem.isEnabled }
+            flow.next()
+        }
+        model.finishOnboarding()
+        if !wasDone { UserDefaults.standard.removeObject(forKey: Onboarding.doneKey) }
+
         // 접힌 노치: 메신저 알림 · 타이머 끝
         slack.debugShow(SlackMessage(
             id: 1, sender: "Mina", text: "Uploaded the slides, please take a look", date: Date(),

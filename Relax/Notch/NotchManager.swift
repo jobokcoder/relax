@@ -115,6 +115,8 @@ final class NotchManager {
     private var lastMode = ExternalNotchMode.current
     private var lastShortcut = NotchShortcut.off
     private var lastKeepWindow = NoticeKeepWindow.saved
+    /// 진행 중인 처음 설정. 화면 연결이 바뀌어 창을 다시 만들어도 같은 단계에서 이어 간다.
+    private var onboarding: OnboardingFlow?
 
     func start() {
         shelf.startWatchingClipboard()
@@ -127,6 +129,11 @@ final class NotchManager {
         HotKeyCenter.shared.onPress = { [weak self] in self?.toggleFromShortcut() }
         HotKeyCenter.shared.apply()
         lastShortcut = NotchShortcut.saved
+        // 처음 켜면 노치가 내려와 권한을 한 단계씩 받는다.
+        if Onboarding.shouldShowOnLaunch {
+            onboarding = OnboardingFlow()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.showOnboarding() }
+        }
         #if DEBUG
         // 화면 확인용: `-RelaxDebugTimerSeconds 8` 로 실행하면 8초 타이머를 바로 시작한다.
         let debugSeconds = UserDefaults.standard.integer(forKey: "RelaxDebugTimerSeconds")
@@ -186,7 +193,17 @@ final class NotchManager {
             if geometry.isVirtual && lastMode == .hidden { return nil }
             return NotchWindowController(geometry: geometry, timer: timer, shelf: shelf, calendar: calendar, music: music, slack: slack)
         }
+        // 처음 설정 중에 화면이 바뀌었으면 새 창에서 이어 보여 준다.
+        if onboarding != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.showOnboarding() }
+        }
         #if DEBUG
+        // `-RelaxDebugOnboarding <0~5>`: 마쳤어도 처음 설정을 그 단계로 연다.
+        if UserDefaults.standard.object(forKey: "RelaxDebugOnboarding") != nil {
+            let step = OnboardingStep(rawValue: UserDefaults.standard.integer(forKey: "RelaxDebugOnboarding")) ?? .hello
+            onboarding = OnboardingFlow(step: step)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.showOnboarding() }
+        }
         // 성능 확인용: `-RelaxDebugMusic YES` 면 재생 중인 가짜 곡을 넣어 접힌 노치 음악 막대를 띄운다(소리 없음).
         if UserDefaults.standard.bool(forKey: "RelaxDebugMusic") {
             let music = self.music
@@ -243,6 +260,22 @@ final class NotchManager {
             }
         }
         #endif
+        mouseChanged()
+    }
+
+    /// 처음 설정은 화면 하나에만 띄운다: 실제 노치가 있는 화면, 없으면 주 화면.
+    private func showOnboarding() {
+        guard let flow = onboarding else { return }
+        let main = NSScreen.main?.frame
+        let target = controllers.first { !$0.model.geometry.isVirtual }
+            ?? controllers.first { controller in
+                let geometry = controller.model.geometry
+                return main?.contains(CGPoint(x: geometry.centerX, y: geometry.topY - 1)) == true
+            }
+            ?? controllers.first
+        guard let target, target.model.onboarding == nil else { return }
+        target.model.onOnboardingFinished = { [weak self] in self?.onboarding = nil }
+        target.model.startOnboarding(flow)
         mouseChanged()
     }
 

@@ -117,6 +117,8 @@ open /Applications/Relax.app
 
 Relax asks for a permission only when a feature needs it. If you say no, only that feature turns off.
 
+On first launch, a setup panel drops down from the notch, and the logo cat waves hello. It walks you through each permission one step at a time. You can skip any step. To open it again, go to **Settings › More › Run Setup Again**.
+
 | Permission | Used for |
 |---|---|
 | **Calendars** | Showing events, the 10-minute reminder and adding events |

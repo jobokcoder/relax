@@ -5,7 +5,10 @@ struct ExpandedPanelView: View {
     @ObservedObject var model: NotchViewModel
 
     var body: some View {
-        if model.isDropping {
+        if let flow = model.onboarding {
+            OnboardingPanelView(flow: flow, calendar: model.calendar, slack: model.slack) { model.finishOnboarding() }
+                .transition(.opacity.animation(Motion.ease))
+        } else if model.isDropping {
             DropPanelView(model: model)
                 .transition(.opacity.animation(Motion.ease))
         } else if let page = model.settingsPage {
@@ -20,7 +23,11 @@ struct ExpandedPanelView: View {
                 case .apps:
                     NoticeAppsPanelView { model.settingsBack() }
                 case .more:
-                    MoreSettingsPanelView(slack: model.slack) { model.settingsBack() }
+                    MoreSettingsPanelView(
+                        slack: model.slack,
+                        onRunSetup: { model.startOnboarding(OnboardingFlow()) },
+                        onBack: { model.settingsBack() }
+                    )
                 }
             }
             .transition(.opacity.animation(Motion.ease))

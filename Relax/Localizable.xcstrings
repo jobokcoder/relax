@@ -193,6 +193,22 @@
         }
       }
     },
+    "%lld / %lld 단계": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld / %lld 단계"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step %1$lld of %2$lld"
+          }
+        }
+      }
+    },
     "%lld%%": {
       "localizations": {
         "ko": {
@@ -593,6 +609,38 @@
         }
       }
     },
+    "Relax 쓰기": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relax 쓰기"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start Using Relax"
+          }
+        }
+      }
+    },
+    "Relax가 노치에 자리 잡았어요. 쓰기 전에 권한 몇 가지만 같이 켜 볼게요. 1분이면 끝나요.": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relax가 노치에 자리 잡았어요. 쓰기 전에 권한 몇 가지만 같이 켜 볼게요. 1⁠분이면 끝나요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relax now lives in your notch. Let's turn on a few permissions before you start. It takes about a minute."
+          }
+        }
+      }
+    },
     "· 놓으면 일정 추가": {
       "localizations": {
         "ko": {
@@ -721,6 +769,22 @@
         }
       }
     },
+    "건너뛰기": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "건너뛰기"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip"
+          }
+        }
+      }
+    },
     "고르는 중": {
       "localizations": {
         "ko": {
@@ -749,6 +813,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Partly cloudy"
+          }
+        }
+      }
+    },
+    "권한을 켜는 처음 설정 화면을 다시 열어요": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "권한을 켜는 처음 설정 화면을 다시 열어요"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the setup screen for permissions again"
           }
         }
       }
@@ -833,6 +913,22 @@
         }
       }
     },
+    "나중에 하기": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "나중에 하기"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do This Later"
+          }
+        }
+      }
+    },
     "날개에 이름만": {
       "localizations": {
         "ko": {
@@ -845,6 +941,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Name only on the wings"
+          }
+        }
+      }
+    },
+    "날씨": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "날씨"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weather"
           }
         }
       }
@@ -897,6 +1009,22 @@
         }
       }
     },
+    "날씨 준비됨": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "날씨 준비됨"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weather is ready"
+          }
+        }
+      }
+    },
     "날짜 %@, 달력 열기": {
       "localizations": {
         "ko": {
@@ -941,6 +1069,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld min %lld sec left"
+          }
+        }
+      }
+    },
+    "낮잠 자는 Relax 고양이": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "낮잠 자는 Relax 고양이"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relax cat taking a nap"
           }
         }
       }
@@ -1021,6 +1165,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Opens when you click the notch"
+          }
+        }
+      }
+    },
+    "노치에 마우스를 올리면 열려요. 설정은 톱니바퀴에서 언제든 바꿀 수 있어요.": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "노치에 마우스를 올리면 열려요. 설정은 톱니바퀴에서 언제든 바꿀 수 있어요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move the pointer to the notch to open it. Change settings anytime with the gear button."
           }
         }
       }
@@ -1169,6 +1329,22 @@
         }
       }
     },
+    "다음": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next"
+          }
+        }
+      }
+    },
     "다음 곡": {
       "localizations": {
         "ko": {
@@ -1197,6 +1373,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Next month"
+          }
+        }
+      }
+    },
+    "다음 일정 알림": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음 일정 알림"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next event alerts"
+          }
+        }
+      }
+    },
+    "다음 일정과 10분 전 알림, 패널에서 일정 추가에 써요. 일정은 이 맥 밖으로 나가지 않아요.": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음 일정과 10분 전 알림, 패널에서 일정 추가에 써요. 일정은 이 맥 밖으로 나가지 않아요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used for your next event, 10-minute alerts, and adding events from the panel. Your events never leave this Mac."
           }
         }
       }
@@ -1361,6 +1569,22 @@
         }
       }
     },
+    "로그인 시 실행": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그인 시 실행"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open at Login"
+          }
+        }
+      }
+    },
     "로그인 시 자동 실행": {
       "localizations": {
         "ko": {
@@ -1437,6 +1661,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Clear"
+          }
+        }
+      }
+    },
+    "맥 알림 기록을 읽어야 해서 '전체 디스크 접근'이 필요해요.": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "맥 알림 기록을 읽어야 해서 '전체 디스크 접근'이 필요해요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relax reads your Mac's notification history, so it needs Full Disk Access."
+          }
+        }
+      }
+    },
+    "맥을 켤 때 같이 켤까요?": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "맥을 켤 때 같이 켤까요?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Relax when your Mac starts?"
           }
         }
       }
@@ -1522,6 +1778,38 @@
         }
       }
     },
+    "메신저 알림 준비 끝": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메신저 알림 준비 끝"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat alerts are ready"
+          }
+        }
+      }
+    },
+    "메신저 알림을 노치에 띄우려면": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메신저 알림을 노치에 띄우려면"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To show chat alerts in the notch"
+          }
+        }
+      }
+    },
     "메일": {
       "extractionState": "manual",
       "localizations": {
@@ -1551,6 +1839,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Clear All"
+          }
+        }
+      }
+    },
+    "목록에 Relax가 없으면 아래의 + 를 눌러 응용 프로그램에서 골라요.": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "목록에 Relax가 없으면 아래의 + 를 눌러 응용 프로그램에서 골라요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If Relax isn't in the list, click + below and choose it in Applications."
           }
         }
       }
@@ -2035,6 +2339,22 @@
         }
       }
     },
+    "설정 다시 열기": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정 다시 열기"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Settings Again"
+          }
+        }
+      }
+    },
     "설정 더 보기: 노치 여는 방식, 단축키, 알림 탭, 날씨": {
       "localizations": {
         "ko": {
@@ -2063,6 +2383,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open Settings"
+          }
+        }
+      }
+    },
+    "설정에서 허용": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정에서 허용"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow in Settings"
           }
         }
       }
@@ -2099,6 +2435,22 @@
         }
       }
     },
+    "손 흔드는 Relax 고양이": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "손 흔드는 Relax 고양이"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relax cat waving hello"
+          }
+        }
+      }
+    },
     "숨김": {
       "localizations": {
         "ko": {
@@ -2127,6 +2479,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "System"
+          }
+        }
+      }
+    },
+    "시스템 설정 열기": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시스템 설정 열기"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open System Settings"
+          }
+        }
+      }
+    },
+    "시스템 설정에서 Relax를 켜면 바로 넘어가요": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시스템 설정에서 Relax를 켜면 바로 넘어가요"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on Relax in System Settings and this updates by itself"
           }
         }
       }
@@ -2195,6 +2579,22 @@
         }
       }
     },
+    "시작하기": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시작하기"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get Started"
+          }
+        }
+      }
+    },
     "시프트 커맨드 스페이스": {
       "localizations": {
         "ko": {
@@ -2223,6 +2623,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fog"
+          }
+        }
+      }
+    },
+    "안녕하세요": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "안녕하세요"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hello"
           }
         }
       }
@@ -2335,6 +2751,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Press in any app to open or close"
+          }
+        }
+      }
+    },
+    "여기서 Relax 켜기": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여기서 Relax 켜기"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on Relax here"
           }
         }
       }
@@ -2515,6 +2947,22 @@
         }
       }
     },
+    "오늘 일정을 노치에 띄울게요": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "오늘 일정을 노치에 띄울게요"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See today's events in the notch"
+          }
+        }
+      }
+    },
     "오른쪽에 바로 적어 보세요": {
       "localizations": {
         "ko": {
@@ -2595,6 +3043,22 @@
         }
       }
     },
+    "위치": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "위치"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Location"
+          }
+        }
+      }
+    },
     "위치 권한을 허용하면 날씨를 보여 줘요": {
       "localizations": {
         "ko": {
@@ -2607,6 +3071,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Allow location access to see the weather"
+          }
+        }
+      }
+    },
+    "위치 허용": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "위치 허용"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow Location"
           }
         }
       }
@@ -3123,6 +3603,38 @@
         }
       }
     },
+    "전체 디스크 접근": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "전체 디스크 접근"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full Disk Access"
+          }
+        }
+      }
+    },
+    "전체 디스크 접근 목록에서 Relax 켜기": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "전체 디스크 접근 목록에서 Relax 켜기"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on Relax in the Full Disk Access list"
+          }
+        }
+      }
+    },
     "접힌 노치 알림": {
       "localizations": {
         "ko": {
@@ -3267,6 +3779,38 @@
         }
       }
     },
+    "준비 끝!": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "준비 끝!"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All set!"
+          }
+        }
+      }
+    },
+    "지금 있는 곳의 날씨를 보여 줄게요": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 있는 곳의 날씨를 보여 줄게요"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See the weather where you are"
+          }
+        }
+      }
+    },
     "지우기": {
       "localizations": {
         "ko": {
@@ -3343,6 +3887,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Focusing"
+          }
+        }
+      }
+    },
+    "처음 설정": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "처음 설정"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setup"
+          }
+        }
+      }
+    },
+    "처음 설정 다시 보기": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "처음 설정 다시 보기"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run Setup Again"
           }
         }
       }
@@ -3428,6 +4004,22 @@
         }
       }
     },
+    "카카오톡, Slack 같은 앱의 새 메시지가 노치에 떠요. 받을 앱은 설정에서 고를 수 있어요.": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "카카오톡, Slack 같은 앱의 새 메시지가 노치에 떠요. 받을 앱은 설정에서 고를 수 있어요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New messages from apps like KakaoTalk and Slack show in the notch. Choose the apps in Settings."
+          }
+        }
+      }
+    },
     "캘린더": {
       "localizations": {
         "ko": {
@@ -3440,6 +4032,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Calendar"
+          }
+        }
+      }
+    },
+    "캘린더 연결됨": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "캘린더 연결됨"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calendar connected"
           }
         }
       }
@@ -3472,6 +4080,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Calendar access is needed"
+          }
+        }
+      }
+    },
+    "캘린더 허용": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "캘린더 허용"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow Calendar"
           }
         }
       }
@@ -3520,6 +4144,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open in Calendar"
+          }
+        }
+      }
+    },
+    "켜 두면 노치가 늘 준비돼 있어요. 나중에 설정에서 바꿀 수 있어요.": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "켜 두면 노치가 늘 준비돼 있어요. 나중에 설정에서 바꿀 수 있어요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep it on so the notch is always ready. You can change this later in Settings."
           }
         }
       }
@@ -3873,6 +4513,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Home"
+          }
+        }
+      }
+    },
+    "홈 날짜 카드에 날씨가 나와요. 대략적인 위치(약 1km)만 써요.": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "홈 날짜 카드에 날씨가 나와요. 대략적인 위치(약 1km)만 써요."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weather shows on the Home date card. Relax only uses your rough location (about 1 km)."
           }
         }
       }

@@ -3,11 +3,14 @@ import SwiftUI
 /// 설정 › 더 보기 (높이 332). 카드 3장: 노치 열기(여는 방식 · 단축키) · 알림 탭(보이는 시간 · 남기는 기간) · 날씨와 언어. 버전은 윗줄 오른쪽.
 struct MoreSettingsPanelView: View {
     @ObservedObject var slack: SlackWatcher
+    /// '처음 설정 다시 보기': 권한 마법사를 다시 연다.
+    let onRunSetup: () -> Void
     let onBack: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
             SettingsTopRow(title: L("더 보기"), backLabel: L("설정으로 돌아가기"), onBack: onBack) {
+                RunSetupPill(action: onRunSetup)
                 Text("Relax \(AppInfo.version)")
                     .font(.suit(12, .semibold))
                     .foregroundStyle(Theme.textGray)
@@ -26,6 +29,32 @@ struct MoreSettingsPanelView: View {
         .padding(.horizontal, Metrics.inset)
         .padding(.bottom, Metrics.inset)
         .foregroundStyle(Theme.textWhite)
+    }
+}
+
+/// 윗줄 '처음 설정 다시 보기' 알약
+private struct RunSetupPill: View {
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: "wand.and.stars")
+                    .font(.system(size: 12, weight: .bold))
+                Text("처음 설정 다시 보기")
+                    .font(.suit(13, .bold))
+            }
+            .foregroundStyle(hovering ? Theme.textWhite : Theme.textLightGray)
+            .padding(.horizontal, 14)
+            .frame(height: 34)
+            .background(Capsule().fill(hovering ? Theme.pressedTab : Theme.pill))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressableStyle())
+        .onHover { hovering = $0 }
+        .animation(Motion.ease, value: hovering)
+        .help(L("권한을 켜는 처음 설정 화면을 다시 열어요"))
     }
 }
 
@@ -230,7 +259,7 @@ struct SegmentPicker<Value: Hashable, Label: View>: View {
 
 #if DEBUG
 #Preview("더 보기") {
-    MoreSettingsPanelView(slack: SlackWatcher(), onBack: {})
+    MoreSettingsPanelView(slack: SlackWatcher(), onRunSetup: {}, onBack: {})
         .frame(width: 780, height: 300)
         .background(.black)
 }

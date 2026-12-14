@@ -72,7 +72,8 @@ final class CalendarStore: ObservableObject {
         RunLoop.main.add(clock!, forMode: .common)
 
         if access == .notDetermined {
-            requestAccess()
+            // 처음 설정 중이면 마법사의 캘린더 단계에서 묻는다.
+            if !Onboarding.shouldShowOnLaunch { requestAccess() }
         } else {
             reload()
         }
