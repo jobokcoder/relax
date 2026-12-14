@@ -1517,7 +1517,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Messenger Alerts"
+            "value": "Chat Alerts"
           }
         }
       }
@@ -3856,7 +3856,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Allow in Settings"
+            "value": "Allow"
           }
         }
       }
