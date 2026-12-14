@@ -12,6 +12,7 @@
 ![Swift](https://img.shields.io/badge/Swift-5-F05138?logo=swift&logoColor=white)
 ![SwiftUI](https://img.shields.io/badge/UI-SwiftUI-0A84FF)
 ![Languages](https://img.shields.io/badge/languages-English%20%7C%20Korean-8a6650)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 [English](README.md) · **한국어**
 
@@ -161,3 +162,7 @@ xcodebuild -project Relax.xcodeproj -scheme Relax test
 
 - [SUIT](https://github.com/sun-typeface/SUIT) 글꼴 (Sun Typeface, SIL Open Font License)
 - 날씨 데이터 [Open-Meteo](https://open-meteo.com/)
+
+## 라이선스
+
+[MIT 라이선스](LICENSE)로 배포해요.

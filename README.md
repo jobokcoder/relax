@@ -12,6 +12,7 @@ Music, calendar, timer, files and chat alerts, right where the camera is.
 ![Swift](https://img.shields.io/badge/Swift-5-F05138?logo=swift&logoColor=white)
 ![SwiftUI](https://img.shields.io/badge/UI-SwiftUI-0A84FF)
 ![Languages](https://img.shields.io/badge/languages-English%20%7C%20Korean-8a6650)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 **English** · [한국어](README.ko.md)
 
@@ -178,3 +179,7 @@ Bug reports and pull requests are welcome. For larger changes, please open an is
 
 - [SUIT](https://github.com/sun-typeface/SUIT) by Sun Typeface, under the SIL Open Font License
 - Weather data by [Open-Meteo](https://open-meteo.com/)
+
+## License
+
+Relax is released under the [MIT License](LICENSE).
