@@ -13,6 +13,7 @@
 ![SwiftUI](https://img.shields.io/badge/UI-SwiftUI-0A84FF)
 ![Languages](https://img.shields.io/badge/languages-English%20%7C%20Korean-8a6650)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/jobokcoder/relax)](https://github.com/jobokcoder/relax/releases/latest)
 
 [English](README.md) · **한국어**
 
@@ -81,7 +82,17 @@ Slack, 카카오톡, 메시지, 메일, Teams, Discord, 텔레그램, LINE, What
 
 ## 설치
 
-아직 서명된 배포판이 없어서 직접 빌드해야 해요.
+### 내려받기
+
+1. [최신 릴리즈](https://github.com/jobokcoder/relax/releases/latest)에서 `Relax-x.y.z-macOS.zip`을 받아요.
+2. 압축을 풀고 **Relax.app**을 **응용 프로그램** 폴더로 옮겨요.
+3. Relax를 열어요. Apple 공증을 받지 않은 앱이라 처음에는 맥이 막아요.
+4. **시스템 설정 › 개인정보 보호 및 보안**에서 아래로 내려 **그래도 열기**를 눌러요.
+
+> [!NOTE]
+> 릴리즈 빌드는 임시 서명(ad-hoc)이에요. 새 버전으로 바꿀 때마다 권한을 다시 물을 수 있어요.
+
+### 직접 빌드
 
 ```bash
 git clone https://github.com/jobokcoder/relax.git
@@ -111,7 +122,6 @@ open /Applications/Relax.app
 | **캘린더** | 일정 보기, 10분 전 알림, 일정 추가 |
 | **위치** (약 1km) | 지금 있는 곳의 날씨 |
 | **전체 디스크 접근** | 메신저 알림을 띄우려고 맥 알림 기록을 읽어요 |
-| **카메라** | 거울을 켤 때만 써요. 녹화하지 않아요. |
 
 > [!NOTE]
 > 앱 위치를 옮기면 권한을 다시 물을 수 있어요. 기능이 안 되면 **시스템 설정 › 개인정보 보호 및 보안**을 확인해 주세요.

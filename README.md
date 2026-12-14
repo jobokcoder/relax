@@ -13,6 +13,7 @@ Music, calendar, timer, files and chat alerts, right where the camera is.
 ![SwiftUI](https://img.shields.io/badge/UI-SwiftUI-0A84FF)
 ![Languages](https://img.shields.io/badge/languages-English%20%7C%20Korean-8a6650)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/jobokcoder/relax)](https://github.com/jobokcoder/relax/releases/latest)
 
 **English** · [한국어](README.ko.md)
 
@@ -81,7 +82,17 @@ Choose which alerts show in the notch, the accent color, how the notch opens, la
 
 ## Installation
 
-There is no signed release yet. Build Relax from source:
+### Download
+
+1. Download `Relax-x.y.z-macOS.zip` from the [latest release](https://github.com/jobokcoder/relax/releases/latest).
+2. Unzip it and move **Relax.app** to **Applications**.
+3. Open Relax. macOS blocks it the first time, because the app is not notarized by Apple.
+4. Go to **System Settings › Privacy & Security**, scroll down, and click **Open Anyway**.
+
+> [!NOTE]
+> Release builds are ad-hoc signed. After each update, macOS can ask for permissions again.
+
+### Build from source
 
 ```bash
 git clone https://github.com/jobokcoder/relax.git
@@ -111,7 +122,6 @@ Relax asks for a permission only when a feature needs it. If you say no, only th
 | **Calendars** | Showing events, the 10-minute reminder and adding events |
 | **Location** (about 1 km) | Local weather |
 | **Full Disk Access** | Reading the macOS notification history for chat alerts |
-| **Camera** | The mirror, only while it is open. Nothing is recorded. |
 
 > [!NOTE]
 > If you move the app, macOS can ask again. If a feature stops working, check **System Settings › Privacy & Security**.
