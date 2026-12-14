@@ -101,7 +101,7 @@ open Relax.xcodeproj
 ```
 
 1. Xcode에서 **Relax** 타깃을 골라요.
-2. **Signing & Capabilities**에서 본인 Team을 골라요.
+2. 원하면 **Signing & Capabilities**에서 본인 Team을 골라요. Team이 없으면 내 맥에서만 도는 서명으로 빌드돼요.
 3. 빌드하고 설치해요.
 
 ```bash

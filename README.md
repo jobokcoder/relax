@@ -101,7 +101,7 @@ open Relax.xcodeproj
 ```
 
 1. In Xcode, select the **Relax** target.
-2. Open **Signing & Capabilities** and choose your own Team.
+2. Optional: open **Signing & Capabilities** and choose your own Team. Without a Team, Xcode signs the app to run only on your Mac.
 3. Build and install:
 
 ```bash
