@@ -201,7 +201,7 @@ final class NotchViewModel: ObservableObject {
     /// 알림 탭 목록 개수(알림이 오고 지워질 때 패널 높이를 다시 잰다)
     @Published private(set) var noticeCount = 0
     /// 알림 탭 최대 높이(사용자가 정함 2026-12-07). 그 뒤로는 목록이 스크롤된다.
-    static let noticesMaxPanelHeight: CGFloat = 400
+    nonisolated static let noticesMaxPanelHeight: CGFloat = 400
 
     /// 알림 개수에 맞춘 높이: 줄 수(2칸) × 46 + 줄 사이 8, 최소 256 · 최대 400.
     /// 윗줄 46 + 아래 여백 16 + 카드 안쪽 위아래 24 + 머리 30 + 머리 아래 8 + 목록 아래 여유 4

@@ -61,14 +61,70 @@ final class SlackWatcher: ObservableObject {
 
     func start() {
         poll()
-        let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
+        setPollInterval(Self.fastPoll)
+    }
+
+    /// 감시를 못 붙였을 때(권한 없음 · 기록 파일 없음) 확인 간격. 권한이 생기면 곧바로 알아챈다.
+    nonisolated static let fastPoll: TimeInterval = 2
+    /// 파일 감시가 붙어 있을 때 놓친 것을 줍는 확인 간격
+    nonisolated static let slowPoll: TimeInterval = 30
+
+    private var watchers: [DispatchSourceFileSystemObject] = []
+    private var pendingPoll: DispatchWorkItem?
+
+    private func setPollInterval(_ interval: TimeInterval) {
+        guard pollTimer?.timeInterval != interval else { return }
+        pollTimer?.invalidate()
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.poll() }
         }
+        // 맥이 다른 깨어남과 묶을 수 있게 여유를 준다(배터리).
+        timer.tolerance = interval * 0.1
         RunLoop.main.add(timer, forMode: .common)
         pollTimer = timer
     }
 
-    /// 2초마다 새 알림이 있는지 본다. 처음에는 지금까지 쌓인 것은 건너뛴다.
+    /// 알림 기록은 WAL 모드 sqlite 라 새 알림은 먼저 `db-wal` 에 쓰인다.
+    /// 그 파일이 바뀔 때만 읽으면 2초마다 열어 보지 않아도 알림이 바로 뜬다.
+    private func attachWatchers() {
+        guard watchers.isEmpty else { return }
+        let wal = Self.databaseURL.path + "-wal"
+        let fd = Darwin.open(wal, O_EVTONLY)
+        guard fd >= 0 else { return }
+        let source = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: fd, eventMask: [.write, .extend, .delete, .rename, .revoke], queue: .main
+        )
+        source.setEventHandler { [weak self, weak source] in
+            MainActor.assumeIsolated {
+                guard let self, let source else { return }
+                if !source.data.isDisjoint(with: [.delete, .rename, .revoke]) {
+                    // 기록 파일이 새로 만들어졌다. 다음 확인 때 다시 붙인다.
+                    self.detachWatchers()
+                    self.setPollInterval(Self.fastPoll)
+                }
+                self.pollSoon()
+            }
+        }
+        source.setCancelHandler { close(fd) }
+        source.resume()
+        watchers = [source]
+        setPollInterval(Self.slowPoll)
+    }
+
+    private func detachWatchers() {
+        watchers.forEach { $0.cancel() }
+        watchers = []
+    }
+
+    /// 한 알림에 쓰기가 여러 번 일어나므로 잠깐 모았다가 한 번만 읽는다.
+    private func pollSoon() {
+        pendingPoll?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.poll() }
+        pendingPoll = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
+    }
+
+    /// 새 알림이 있는지 본다. 처음에는 지금까지 쌓인 것은 건너뛴다.
     private func poll() {
         let since = lastRecordID
         let apps = NoticeApp.enabledBundleIDs
@@ -82,8 +138,11 @@ final class SlackWatcher: ObservableObject {
         switch result {
         case .denied:
             if access != .denied { access = .denied }
+            detachWatchers()
+            setPollInterval(Self.fastPoll)
         case let .records(maxID, messages):
             if access != .granted { access = .granted }
+            attachWatchers()
             let isFirst = lastRecordID == nil
             lastRecordID = max(lastRecordID ?? 0, maxID)
             history = Self.merged(history: history, adding: messages, since: Date().addingTimeInterval(-Self.historyWindow))

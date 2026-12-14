@@ -460,6 +460,7 @@ final class TimerEngine: ObservableObject {
         let timer = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.clockTick() }
         }
+        timer.tolerance = 0.05
         RunLoop.main.add(timer, forMode: .common)
         clock = timer
     }
@@ -492,7 +493,7 @@ final class TimerEngine: ObservableObject {
     }
 
     private var physics: Physics = .idle
-    private var frameTimer: Timer?
+    private var frameTimer: FrameTicker?
     private var lastFrame: CFTimeInterval = 0
     private var accumulator: Double = 0
     private let frameStep = 1.0 / 60.0
@@ -530,11 +531,7 @@ final class TimerEngine: ObservableObject {
         guard frameTimer == nil else { return }
         lastFrame = CACurrentMediaTime()
         accumulator = 0
-        let timer = Timer(timeInterval: 1.0 / 120.0, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.frame() }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        frameTimer = timer
+        frameTimer = FrameTicker { [weak self] in self?.frame() }
     }
 
     private func frame() {
@@ -591,5 +588,39 @@ final class TimerEngine: ObservableObject {
             let pull = target == target.rounded() ? 0.45 : 0.25
             setPos(ruler.pos + d * pull)
         }
+    }
+}
+
+/// 화면이 새로 그려지는 박자(60 · 120Hz)에 맞춰 부르는 반복 호출. 눈금자 관성 · 스프링에 쓴다.
+/// 고정 간격 타이머보다 프레임과 어긋나지 않아 덜 끊기고, 화면이 쉬면 같이 쉰다.
+@MainActor
+final class FrameTicker: NSObject {
+    private let tick: () -> Void
+    private var link: CADisplayLink?
+    private var fallback: Timer?
+
+    init(_ tick: @escaping () -> Void) {
+        self.tick = tick
+        super.init()
+        if let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main {
+            let link = screen.displayLink(target: self, selector: #selector(step))
+            link.add(to: .main, forMode: .common)
+            self.link = link
+        } else {
+            let timer = Timer(timeInterval: 1.0 / 120.0, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.tick() }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            fallback = timer
+        }
+    }
+
+    @objc private func step() { tick() }
+
+    func invalidate() {
+        link?.invalidate()
+        link = nil
+        fallback?.invalidate()
+        fallback = nil
     }
 }

@@ -68,6 +68,7 @@ final class CalendarStore: ObservableObject {
         clock = Timer(fire: nextMinute, interval: 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
+        clock?.tolerance = 1
         RunLoop.main.add(clock!, forMode: .common)
 
         if access == .notDetermined {
@@ -195,6 +196,7 @@ final class CalendarStore: ObservableObject {
                 self?.updateSoon()
             }
         }
+        soonTimer?.tolerance = 1
         RunLoop.main.add(soonTimer!, forMode: .common)
     }
 

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// 홈 음악 카드 (개발 지시문 3-3). 곡이 없으면 빈 상태(3-11).
@@ -258,6 +259,7 @@ struct AlbumArt: View {
 }
 
 /// 재생 중에만 움직이는 강조색 막대. 멈추면 낮게 선다. '동작 줄이기'면 움직이지 않는다.
+/// 움직임은 Core Animation 반복 애니메이션이라 화면 서버가 그린다. 음악을 하루 종일 켜 둬도 앱은 거의 일하지 않는다.
 struct EqualizerBars: View {
     let count: Int
     let playing: Bool
@@ -267,33 +269,124 @@ struct EqualizerBars: View {
     var maxHeight: CGFloat = 16
     var idleHeight: CGFloat = 4
 
-    /// 막대마다 다른 박자(초)와 시작점
-    private static let periods: [Double] = [0.9, 0.75, 1.05, 0.85]
-    private static let phases: [Double] = [0, 0.3, 0.15, 0.45]
-
     var body: some View {
-        let animate = playing && !Motion.reduceMotion
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: !animate)) { context in
-            let time = context.date.timeIntervalSinceReferenceDate
-            HStack(spacing: spacing) {
-                ForEach(0..<count, id: \.self) { index in
-                    RoundedRectangle(cornerRadius: barWidth / 2)
-                        .fill(Theme.accent)
-                        .frame(width: barWidth, height: height(index, time: time, animate: animate))
-                }
-            }
-            .frame(height: maxHeight)
-        }
-        .animation(Motion.ease, value: playing)
+        EqualizerBarsLayer(
+            count: count,
+            barWidth: barWidth,
+            spacing: spacing,
+            minHeight: minHeight,
+            maxHeight: maxHeight,
+            restHeight: playing ? (minHeight + maxHeight) / 2 : idleHeight,
+            animate: playing && !Motion.reduceMotion,
+            color: NSColor(Theme.accent)
+        )
+        .frame(width: CGFloat(count) * barWidth + CGFloat(max(0, count - 1)) * spacing, height: maxHeight)
         .accessibilityHidden(true)
     }
+}
 
-    private func height(_ index: Int, time: Double, animate: Bool) -> CGFloat {
-        guard animate else { return playing ? (minHeight + maxHeight) / 2 : idleHeight }
-        let period = Self.periods[index % Self.periods.count]
-        let phase = Self.phases[index % Self.phases.count]
-        // 0→1→0 을 부드럽게 오가는 값
-        let wave = (sin((time / period + phase) * 2 * .pi) + 1) / 2
-        return minHeight + (maxHeight - minHeight) * wave
+private struct EqualizerBarsLayer: NSViewRepresentable {
+    let count: Int
+    let barWidth: CGFloat
+    let spacing: CGFloat
+    let minHeight: CGFloat
+    let maxHeight: CGFloat
+    let restHeight: CGFloat
+    let animate: Bool
+    let color: NSColor
+
+    func makeNSView(context: Context) -> EqualizerBarsView { EqualizerBarsView() }
+
+    func updateNSView(_ view: EqualizerBarsView, context: Context) {
+        view.configure(.init(count: count, barWidth: barWidth, spacing: spacing, minHeight: minHeight,
+                             maxHeight: maxHeight, restHeight: restHeight, animate: animate, color: color))
+    }
+}
+
+final class EqualizerBarsView: NSView {
+    struct Config: Equatable {
+        var count: Int
+        var barWidth: CGFloat
+        var spacing: CGFloat
+        var minHeight: CGFloat
+        var maxHeight: CGFloat
+        var restHeight: CGFloat
+        var animate: Bool
+        var color: NSColor
+    }
+
+    /// 막대마다 다른 박자(초)와 시작점(한 바퀴 중 비율)
+    private static let periods: [Double] = [0.9, 0.75, 1.05, 0.85]
+    private static let phases: [Double] = [0, 0.3, 0.15, 0.45]
+    private static let animationKey = "bounce"
+
+    private var bars: [CALayer] = []
+    private var config: Config?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func configure(_ new: Config) {
+        guard new != config else { return }
+        let old = config
+        config = new
+        if bars.count != new.count {
+            bars.forEach { $0.removeFromSuperlayer() }
+            bars = (0..<new.count).map { _ in
+                let bar = CALayer()
+                layer?.addSublayer(bar)
+                return bar
+            }
+        }
+        CATransaction.begin()
+        // 처음 그릴 때는 바로, 재생 · 멈춤이 바뀔 때는 부드럽게 높이를 옮긴다.
+        CATransaction.setDisableActions(old == nil)
+        CATransaction.setAnimationDuration(0.3)
+        for bar in bars {
+            bar.backgroundColor = new.color.cgColor
+            bar.cornerRadius = new.barWidth / 2
+            bar.bounds.size = CGSize(width: new.barWidth, height: new.restHeight)
+        }
+        CATransaction.commit()
+        placeBars()
+        if old?.animate != new.animate || old?.minHeight != new.minHeight || old?.maxHeight != new.maxHeight {
+            new.animate ? startBouncing(new) : bars.forEach { $0.removeAnimation(forKey: Self.animationKey) }
+        }
+    }
+
+    override func layout() {
+        super.layout()
+        placeBars()
+    }
+
+    private func placeBars() {
+        guard let config else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (index, bar) in bars.enumerated() {
+            let x = CGFloat(index) * (config.barWidth + config.spacing) + config.barWidth / 2
+            bar.position = CGPoint(x: x, y: bounds.midY)
+        }
+        CATransaction.commit()
+    }
+
+    /// 낮음 → 높음 → 낮음을 끝없이 되풀이한다. 막대마다 박자와 시작점이 달라서 따로 움직여 보인다.
+    private func startBouncing(_ config: Config) {
+        for (index, bar) in bars.enumerated() {
+            let period = Self.periods[index % Self.periods.count]
+            let bounce = CABasicAnimation(keyPath: "bounds.size.height")
+            bounce.fromValue = config.minHeight
+            bounce.toValue = config.maxHeight
+            bounce.duration = period / 2
+            bounce.autoreverses = true
+            bounce.repeatCount = .infinity
+            bounce.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            bounce.timeOffset = Self.phases[index % Self.phases.count] * period
+            bar.add(bounce, forKey: Self.animationKey)
+        }
     }
 }

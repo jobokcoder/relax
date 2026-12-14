@@ -187,6 +187,16 @@ final class NotchManager {
             return NotchWindowController(geometry: geometry, timer: timer, shelf: shelf, calendar: calendar, music: music, slack: slack)
         }
         #if DEBUG
+        // 성능 확인용: `-RelaxDebugMusic YES` 면 재생 중인 가짜 곡을 넣어 접힌 노치 음악 막대를 띄운다(소리 없음).
+        if UserDefaults.standard.bool(forKey: "RelaxDebugMusic") {
+            let music = self.music
+            let fake = NowPlaying(bundleID: "com.apple.Music", appName: "Music", title: "Debug", artist: "Relax", album: "",
+                                  isPlaying: true, duration: 600, elapsed: 0, elapsedAt: Date())
+            music.debugSet(fake)
+            Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+                MainActor.assumeIsolated { if music.current?.title != "Debug" { music.debugSet(fake) } }
+            }
+        }
         // 화면 확인용: `-RelaxDebugExpanded YES` 로 실행하면 펼친 상태로 시작한다.
         if UserDefaults.standard.bool(forKey: "RelaxDebugExpanded") {
             // `-RelaxDebugTab shelf`: 그 탭으로 펼친다.

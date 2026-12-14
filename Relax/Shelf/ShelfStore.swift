@@ -405,6 +405,8 @@ final class ShelfStore: ObservableObject {
         let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.checkClipboard() }
         }
+        // 클립보드는 알림이 없어 계속 확인해야 한다. 여유를 줘서 맥이 다른 깨어남과 묶게 한다.
+        timer.tolerance = 0.1
         RunLoop.main.add(timer, forMode: .common)
         clipTimer = timer
     }
