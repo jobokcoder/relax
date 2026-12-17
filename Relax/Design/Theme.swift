@@ -32,10 +32,6 @@ enum Metrics {
     static let collapsedBottomRadius: CGFloat = 14
     static let collapsedShoulder: CGFloat = 22
 
-    // 노치 없는 화면의 가상 노치(쉬는 동안 보이는 턱)
-    static let virtualRestHeight: CGFloat = 6
-    static let virtualRestRadius: CGFloat = 6
-
     // 펼친 패널
     static let expandedWidth: CGFloat = 780
     static let expandedBottomRadius: CGFloat = 56

@@ -16,7 +16,8 @@ struct NotchGeometry: Equatable {
     let topY: CGFloat
     /// 실제 노치(카메라 자리) 폭. 가상 노치는 0.
     let cameraWidth: CGFloat
-    /// 실제 노치 높이(= safeAreaInsets.top). 가상 노치는 0.
+    /// 실제 노치 높이(= safeAreaInsets.top).
+    /// 가상 노치는 연결된 맥북 화면의 노치 높이를 빌려 써서 두 화면의 노치 크기를 맞춘다(없으면 0).
     let cameraHeight: CGFloat
 
     var isVirtual: Bool { kind == .virtual }
@@ -40,6 +41,7 @@ struct NotchGeometry: Equatable {
                 )
             }
         }
-        return NotchGeometry(kind: .virtual, centerX: frame.midX, topY: frame.maxY, cameraWidth: 0, cameraHeight: 0)
+        let hardwareHeight = NSScreen.screens.map(\.safeAreaInsets.top).max() ?? 0
+        return NotchGeometry(kind: .virtual, centerX: frame.midX, topY: frame.maxY, cameraWidth: 0, cameraHeight: hardwareHeight)
     }
 }

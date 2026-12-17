@@ -238,13 +238,11 @@ final class NotchViewModel: ObservableObject {
 
     // MARK: 모양
 
-    /// 실제 노치 화면에서는 접힌 섬이 카메라 노치를 덮도록 노치 높이와 32 중 큰 값을 쓴다.
+    /// 접힌 섬 높이: 노치 높이와 32 중 큰 값. 실제 노치 화면에서는 카메라 노치를 덮고,
+    /// 가상 노치는 맥북 노치 높이를 빌려 와 두 화면에서 같은 크기로 보인다.
     var collapsedHeight: CGFloat {
-        geometry.isVirtual ? Metrics.collapsedHeight : max(Metrics.collapsedHeight, geometry.cameraHeight)
+        max(Metrics.collapsedHeight, geometry.cameraHeight)
     }
-
-    /// 가상 노치가 6pt 턱만 보이는 상태(알림도 없고 마우스도 없음)
-    private var isResting: Bool { geometry.isVirtual && !isPeeking && !isExpanded && activity == .none }
 
     var shapeWidth: CGFloat { isExpanded ? Metrics.expandedWidth : Metrics.collapsedWidth }
 
@@ -262,18 +260,16 @@ final class NotchViewModel: ObservableObject {
 
     var shapeHeight: CGFloat {
         if isExpanded { return panelHeight }
-        return (isResting ? Metrics.virtualRestHeight : collapsedContentHeight) + nudge
+        return collapsedContentHeight + nudge
     }
 
     var bottomRadius: CGFloat {
         if isExpanded { return Metrics.expandedBottomRadius }
-        if isResting { return Metrics.virtualRestRadius }
         return isTallCollapsed ? 26 : Metrics.collapsedBottomRadius
     }
 
     var shoulderRadius: CGFloat {
-        if isExpanded { return Metrics.expandedShoulder }
-        return isResting ? Metrics.virtualRestRadius : Metrics.collapsedShoulder
+        isExpanded ? Metrics.expandedShoulder : Metrics.collapsedShoulder
     }
 
     // MARK: 마우스
@@ -281,7 +277,6 @@ final class NotchViewModel: ObservableObject {
     /// 지금 모양에서 마우스를 받아야 하는 영역(전역 화면 좌표). 어깨까지 포함한다.
     var hitRect: CGRect {
         let width = shapeWidth + shoulderRadius * 2
-        // 쉬는 가상 노치(6pt)는 너무 얇아서 조금 넉넉하게 잡는다.
         let height = max(shapeHeight, 8)
         // 화면 맨 위 픽셀도 안쪽으로 치도록 위로 2pt 더 잡는다.
         return CGRect(x: geometry.centerX - width / 2, y: geometry.topY - height, width: width, height: height + 2)
