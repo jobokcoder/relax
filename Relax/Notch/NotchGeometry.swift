@@ -17,7 +17,7 @@ struct NotchGeometry: Equatable {
     /// 실제 노치(카메라 자리) 폭. 가상 노치는 0.
     let cameraWidth: CGFloat
     /// 실제 노치 높이(= safeAreaInsets.top).
-    /// 가상 노치는 연결된 맥북 화면의 노치 높이를 빌려 써서 두 화면의 노치 크기를 맞춘다(없으면 0).
+    /// 가상 노치는 그 화면의 메뉴 막대 높이 — 맥북 노치처럼 메뉴 막대에 딱 맞게 붙는다.
     let cameraHeight: CGFloat
 
     var isVirtual: Bool { kind == .virtual }
@@ -41,7 +41,9 @@ struct NotchGeometry: Equatable {
                 )
             }
         }
-        let hardwareHeight = NSScreen.screens.map(\.safeAreaInsets.top).max() ?? 0
-        return NotchGeometry(kind: .virtual, centerX: frame.midX, topY: frame.maxY, cameraWidth: 0, cameraHeight: hardwareHeight)
+        // 메뉴 막대 높이 = 화면 위 끝 - 쓸 수 있는 영역 위 끝. 메뉴 막대 자동 숨김이면 0 이라 시스템 값을 쓴다.
+        let menuBarHeight = frame.maxY - screen.visibleFrame.maxY
+        let height = menuBarHeight > 0 ? menuBarHeight : NSStatusBar.system.thickness
+        return NotchGeometry(kind: .virtual, centerX: frame.midX, topY: frame.maxY, cameraWidth: 0, cameraHeight: height)
     }
 }

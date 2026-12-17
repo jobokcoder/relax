@@ -238,10 +238,11 @@ final class NotchViewModel: ObservableObject {
 
     // MARK: 모양
 
-    /// 접힌 섬 높이: 노치 높이와 32 중 큰 값. 실제 노치 화면에서는 카메라 노치를 덮고,
-    /// 가상 노치는 맥북 노치 높이를 빌려 와 두 화면에서 같은 크기로 보인다.
+    /// 접힌 섬 높이. 실제 노치 화면에서는 카메라 노치를 덮도록 노치 높이와 32 중 큰 값,
+    /// 가상 노치는 메뉴 막대 높이에 딱 맞춘다(아래 창을 가리지 않게).
     var collapsedHeight: CGFloat {
-        max(Metrics.collapsedHeight, geometry.cameraHeight)
+        if geometry.isVirtual { return geometry.cameraHeight > 0 ? geometry.cameraHeight : Metrics.collapsedHeight }
+        return max(Metrics.collapsedHeight, geometry.cameraHeight)
     }
 
     var shapeWidth: CGFloat { isExpanded ? Metrics.expandedWidth : Metrics.collapsedWidth }
